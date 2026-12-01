@@ -10,6 +10,20 @@ public static class ApiRoutes
         public const string ChangeCode = $"{Prefix}/auth/change-code";
         public const string GenerateRecoveryCode = $"{Prefix}/auth/recovery-code";
         public const string ResetWithRecoveryCode = $"{Prefix}/auth/reset-with-recovery-code";
+
+        // === AGENT A ===
+        // Двухуровневый вход (см. п. A2.2/A2.3 плана аудита безопасности): плитки сотрудников +
+        // выбор конкретного сотрудника личным PIN, поверх уже станционного Bearer-токена.
+        public const string ActiveUsers = $"{Prefix}/auth/users";
+        public const string SelectUser = $"{Prefix}/auth/select-user";
+    }
+
+    // === AGENT A ===
+    /// <summary>Управление сотрудниками (Admin-only, см. п. A2.5 плана аудита безопасности) — отдельно
+    /// от Auth.ActiveUsers/SelectUser (те доступны любому вошедшему для экрана плиток).</summary>
+    public static class Users
+    {
+        public const string Base = $"{Prefix}/users";
     }
 
     public static class Dashboard
@@ -45,6 +59,9 @@ public static class ApiRoutes
     public static class Teeth
     {
         public const string Base = $"{Prefix}/teeth";
+
+        /// <summary>Soft delete/восстановление отдельной записи лечения (ADR 010, CT-9).</summary>
+        public const string SurfaceRecords = $"{Prefix}/teeth/surface-records";
     }
 
     public static class Icd
@@ -147,5 +164,16 @@ public static class ApiRoutes
     public static class Jobs
     {
         public const string Base = $"{Prefix}/jobs";
+    }
+
+    // === AGENT C ===
+    public static class Notifications
+    {
+        public const string Base = $"{Prefix}/notifications";
+    }
+
+    public static class CashShifts
+    {
+        public const string Base = $"{Prefix}/cash-shifts";
     }
 }

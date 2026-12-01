@@ -1,3 +1,4 @@
+@using DentalLocal.Shared.Contracts.Auth
 @inherits LayoutComponentBase
 @inject AuthState AuthState
 @inject NavigationManager Navigation
@@ -5,6 +6,7 @@
 @inject SessionLockService SessionLock
 @inject ApiClient Api
 @inject IJSRuntime JsRuntime
+@inject IStringLocalizer<SharedResource> Loc
 @implements IAsyncDisposable
 
 <MudThemeProvider Theme="ThemeService.CurrentTheme" IsDarkMode="ThemeService.IsDark" />
@@ -14,6 +16,7 @@
 
 @if (AuthState.IsAuthenticated)
 {
+    <GlobalSearchLauncher />
     <MudLayout Class="app-shell">
         <MudAppBar Elevation="0" Class="app-bar-glass">
             <MudIconButton Icon="@LucideIcons.Menu" Color="Color.Inherit" Class="d-md-none mr-1"
@@ -26,6 +29,7 @@
                 <MudText Typo="Typo.body1" Class="font-weight-bold" Style="font-variant-numeric: tabular-nums;">@_now.ToString("HH:mm:ss")</MudText>
                 <MudText Typo="Typo.caption" Style="opacity:0.6">@_now.ToString("dd.MM.yyyy")</MudText>
             </MudStack>
+            <NotificationCenter />
             <MudMenu Icon="@LucideIcons.Globe" Color="Color.Inherit" AriaLabel="Выбор языка интерфейса">
                 <MudMenuItem OnClick="@(() => SetLanguageAsync("ru"))">Русский</MudMenuItem>
                 <MudMenuItem OnClick="@(() => SetLanguageAsync("tj"))">Тоҷикӣ</MudMenuItem>
@@ -58,7 +62,88 @@
         </MudMainContent>
     </MudLayout>
 
-    @if (SessionLock.IsLocked)
+    @if (AuthState.MustChangeCode)
+    {
+        <div class="lock-screen-overlay">
+            <MudPaper Class="pa-8 lock-screen-card" Elevation="0">
+                <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-1">@Loc["Auth_ForceChangeTitle"]</MudText>
+                <MudText Typo="Typo.body2" Align="Align.Center" Class="mb-6" Color="Color.Secondary">
+                    @string.Format(Loc["Auth_ForceChangeSubtitle"].Value, DentalConstants.MinAccessCodeLength)
+                </MudText>
+
+                @if (_forceChangeError is not null)
+                {
+                    <MudText Color="Color.Error" Align="Align.Center" Class="mb-2">@_forceChangeError</MudText>
+                }
+
+                <MudStack Spacing="4">
+                    <MudTextField @bind-Value="_forceOldCode" Label="@Loc["Settings_OldCodeLabel"]" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudTextField @bind-Value="_forceNewCode" Label="@Loc["Settings_NewCodeLabel"]" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudTextField @bind-Value="_forceNewCodeConfirm" Label="@Loc["Settings_NewCodeConfirmLabel"]" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                               OnClick="ForceChangeCodeAsync" Disabled="_isForceChanging">
+                        @Loc["Settings_ChangeCodeButton"]
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </div>
+    }
+    else if (!AuthState.HasSelectedUser)
+    {
+        <div class="lock-screen-overlay">
+            <MudPaper Class="pa-8 lock-screen-card" Elevation="0" Style="width: 560px; max-width: 92vw;">
+                <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-1">@Loc["Auth_SelectUserTitle"]</MudText>
+                <MudText Typo="Typo.body2" Align="Align.Center" Class="mb-6" Color="Color.Secondary">
+                    @Loc["Auth_SelectUserSubtitle"]
+                </MudText>
+
+                @if (_selectedTileUserId is null)
+                {
+                    @if (_isLoadingUsers)
+                    {
+                        <MudProgressCircular Indeterminate="true" Class="mx-auto d-block" />
+                    }
+                    else if (_userTilesError is not null)
+                    {
+                        <MudText Color="Color.Error" Align="Align.Center">@_userTilesError</MudText>
+                    }
+                    else
+                    {
+                        <MudGrid Spacing="3">
+                            @foreach (var tile in _userTiles)
+                            {
+                                <MudItem xs="6" sm="4">
+                                    <MudPaper Class="pa-4 user-tile" Elevation="0" @onclick="@(() => SelectTile(tile.Id))">
+                                        <MudText Typo="Typo.subtitle1" Align="Align.Center">@tile.FullName</MudText>
+                                        <MudText Typo="Typo.caption" Align="Align.Center" Color="Color.Secondary">@tile.Role</MudText>
+                                    </MudPaper>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    }
+                }
+                else
+                {
+                    @if (_selectUserError is not null)
+                    {
+                        <MudText Color="Color.Error" Align="Align.Center" Class="mb-2">@_selectUserError</MudText>
+                    }
+
+                    <MudStack Spacing="4">
+                        <PinKeypad @bind-Code="_personalPin" Disabled="_isSelectingUser" />
+                        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                                   OnClick="ConfirmSelectUserAsync" Disabled="@(string.IsNullOrEmpty(_personalPin) || _isSelectingUser)">
+                            @Loc["Auth_SelectUserConfirm"]
+                        </MudButton>
+                        <MudButton FullWidth="true" Variant="Variant.Text" OnClick="CancelTileSelection" Disabled="_isSelectingUser">
+                            @Loc["Common_Cancel"]
+                        </MudButton>
+                    </MudStack>
+                }
+            </MudPaper>
+        </div>
+    }
+    else if (SessionLock.IsLocked)
     {
         <div class="lock-screen-overlay">
             <MudPaper Class="pa-8 lock-screen-card" Elevation="0">
@@ -92,19 +177,32 @@ else
 @code {
     private DateTime _now = DateTime.Now;
     private bool _drawerOpen = true;
-    private readonly CancellationTokenSource _clockCts = new();
+    private CancellationTokenSource? _clockCts;
     private string _unlockCode = string.Empty;
     private string? _unlockError;
     private bool _isUnlocking;
+    private string _forceOldCode = string.Empty;
+    private string _forceNewCode = string.Empty;
+    private string _forceNewCodeConfirm = string.Empty;
+    private string? _forceChangeError;
+    private bool _isForceChanging;
+    private IReadOnlyList<UserTileDto> _userTiles = [];
+    private bool _isLoadingUsers;
+    private string? _userTilesError;
+    private Guid? _selectedTileUserId;
+    private string _personalPin = string.Empty;
+    private string? _selectUserError;
+    private bool _isSelectingUser;
     private DotNetObjectReference<MainLayout>? _idleRef;
 
     protected override async Task OnInitializedAsync()
     {
         ThemeService.Changed += OnThemeChanged;
-        AuthState.Changed += OnThemeChanged;
+        AuthState.Changed += OnAuthStateChanged;
         SessionLock.Changed += OnThemeChanged;
         await ThemeService.InitializeAsync();
 
+        _clockCts = new CancellationTokenSource();
         _ = RunClockAsync(_clockCts.Token);
 
         if (AuthState.IsAuthenticated)
@@ -127,6 +225,10 @@ else
         {
             // Компонент уничтожен — цикл часов останавливается штатно.
         }
+        catch (ObjectDisposedException)
+        {
+            // Компонент или токен уже освобождены, например после hot reload.
+        }
     }
 
     private async Task StartIdleTrackingAsync()
@@ -146,7 +248,85 @@ else
     }
 
     [JSInvokable]
-    public void OnIdleTimeout() => SessionLock.Lock();
+    public void OnIdleTimeout()
+    {
+        // Автосброс на «никто не выбран» по таймауту бездействия (см. п. A2.2 плана аудита
+        // безопасности) — переиспользует уже существующий idle-таймер полной блокировки: после
+        // разблокировки общим PIN сотрудника нужно выбрать заново, отдельный второй таймер не заводим.
+        AuthState.ClearSelectedUser();
+        SessionLock.Lock();
+    }
+
+    private void OnAuthStateChanged()
+    {
+        InvokeAsync(async () =>
+        {
+            if (AuthState.IsAuthenticated && !AuthState.MustChangeCode && !AuthState.HasSelectedUser
+                && _userTiles.Count == 0 && !_isLoadingUsers)
+            {
+                await LoadUserTilesAsync();
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadUserTilesAsync()
+    {
+        _isLoadingUsers = true;
+        _userTilesError = null;
+        try
+        {
+            _userTiles = await Api.GetActiveUsersAsync();
+        }
+        catch (ApiException ex)
+        {
+            _userTilesError = ex.Message;
+        }
+        finally
+        {
+            _isLoadingUsers = false;
+        }
+    }
+
+    private void SelectTile(Guid userId)
+    {
+        _selectedTileUserId = userId;
+        _selectUserError = null;
+        _personalPin = string.Empty;
+    }
+
+    private void CancelTileSelection()
+    {
+        _selectedTileUserId = null;
+        _personalPin = string.Empty;
+        _selectUserError = null;
+    }
+
+    private async Task ConfirmSelectUserAsync()
+    {
+        if (_selectedTileUserId is not { } userId)
+            return;
+
+        _isSelectingUser = true;
+        _selectUserError = null;
+        try
+        {
+            var response = await Api.SelectUserAsync(userId, _personalPin);
+            AuthState.SetIdentity(response.Token, response.ExpiresAt, response.UserId, response.FullName, response.Role);
+            _selectedTileUserId = null;
+            _personalPin = string.Empty;
+        }
+        catch (ApiException ex)
+        {
+            _selectUserError = ex.Message;
+            _personalPin = string.Empty;
+        }
+        finally
+        {
+            _isSelectingUser = false;
+        }
+    }
 
     private async Task UnlockAsync()
     {
@@ -156,7 +336,7 @@ else
         try
         {
             var response = await Api.LoginAsync(_unlockCode);
-            AuthState.SetSession(response.Token, response.ExpiresAt);
+            AuthState.SetSession(response.Token, response.ExpiresAt, response.MustChangeCode);
             SessionLock.Unlock();
             _unlockCode = string.Empty;
             await JsRuntime.InvokeVoidAsync("dentalIdle.reset");
@@ -169,6 +349,33 @@ else
         finally
         {
             _isUnlocking = false;
+        }
+    }
+
+    private async Task ForceChangeCodeAsync()
+    {
+        _forceChangeError = null;
+
+        if (_forceNewCode != _forceNewCodeConfirm)
+        {
+            _forceChangeError = Loc["Settings_CodeMismatch"];
+            return;
+        }
+
+        _isForceChanging = true;
+        try
+        {
+            await Api.ChangeAccessCodeAsync(_forceOldCode, _forceNewCode);
+            AuthState.ConfirmCodeChanged();
+            _forceOldCode = _forceNewCode = _forceNewCodeConfirm = string.Empty;
+        }
+        catch (ApiException ex)
+        {
+            _forceChangeError = ex.Message;
+        }
+        finally
+        {
+            _isForceChanging = false;
         }
     }
 
@@ -188,16 +395,18 @@ else
     private void Logout()
     {
         AuthState.Clear();
+        _userTiles = [];
         Navigation.NavigateTo("/login", forceLoad: false);
     }
 
     public async ValueTask DisposeAsync()
     {
         ThemeService.Changed -= OnThemeChanged;
-        AuthState.Changed -= OnThemeChanged;
+        AuthState.Changed -= OnAuthStateChanged;
         SessionLock.Changed -= OnThemeChanged;
-        _clockCts.Cancel();
-        _clockCts.Dispose();
+        _clockCts?.Cancel();
+        _clockCts?.Dispose();
+        _clockCts = null;
 
         if (_idleRef is not null)
         {

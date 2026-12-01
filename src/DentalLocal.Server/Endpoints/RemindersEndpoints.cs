@@ -21,5 +21,12 @@ public static class RemindersEndpoints
             var result = await sender.Send(command, ct);
             return result.ToApiResult();
         });
+
+        // GET /api/v1/reminders/overdue-count
+        group.MapGet("/overdue-count", async (ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new GetOverdueReminderCountQuery(), ct);
+            return result.ToApiResult();
+        });
     }
 }

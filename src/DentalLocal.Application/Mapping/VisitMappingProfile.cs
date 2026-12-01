@@ -30,6 +30,8 @@ public sealed class VisitMappingProfile : Profile
         CreateMap<Visit, VisitListItemDto>()
             .ForCtorParam(nameof(VisitListItemDto.PatientFullName),
                 opt => opt.MapFrom(v => v.Patient != null ? v.Patient.FullName : string.Empty))
+            .ForCtorParam(nameof(VisitListItemDto.PatientPhone),
+                opt => opt.MapFrom(v => v.Patient != null ? v.Patient.Phone : string.Empty))
             .ForCtorParam(nameof(VisitListItemDto.Status),
                 opt => opt.MapFrom(v => (VisitStatus)(short)v.Status))
             .ForCtorParam(nameof(VisitListItemDto.RemainingAmount),

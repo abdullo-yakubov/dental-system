@@ -1,0 +1,18 @@
+@* Красный баннер аллергий пациента — единый компонент для всех экранов, где виден контекст
+   конкретного пациента (см. Agent C, C2.4). Раньше предупреждение показывалось только на карточке
+   пациента; теперь используется также в диалогах визита/оплаты/записи, где решение врача или
+   ресепшн может зависеть от аллергий, а карточка пациента не открыта. *@
+
+@inject IStringLocalizer<SharedResource> L
+
+@if (!string.IsNullOrWhiteSpace(Allergies))
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Square="false" Class="@($"mb-4 font-weight-bold border-radius-8 {Class}")">
+        @string.Format(L["Patients_AllergyWarning"], Allergies)
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public string? Allergies { get; set; }
+    [Parameter] public string Class { get; set; } = string.Empty;
+}

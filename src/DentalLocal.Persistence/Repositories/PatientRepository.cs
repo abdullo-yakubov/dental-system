@@ -91,6 +91,11 @@ public class PatientRepository(DentalDbContext context) : RepositoryBase<Patient
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Patient>> GetWithBirthdayOnAsync(int month, int day, CancellationToken cancellationToken = default) =>
+        await Set.AsNoTracking()
+            .Where(p => !p.IsArchived && p.BirthDate.Month == month && p.BirthDate.Day == day)
+            .ToListAsync(cancellationToken);
+
     public async Task DeleteWithRelatedDataAsync(Guid patientId, CancellationToken cancellationToken = default)
     {
         var db = Context.Database;

@@ -74,6 +74,55 @@ Type: filesandordirs; Name: "{app}\Logs"
 var
   DeletePatientData: Boolean;
 
+// TZ п. A1.1 аудита безопасности: appsettings.json в publish-выводе Server содержит placeholder
+// Password=CHANGE_ME (см. installer/README.md) — он никогда не должен уйти на прод-машину как есть,
+// иначе БД (и, раньше, initdb с --auth-local=trust) остаётся доступна с общеизвестным паролем.
+// Генерируем случайный пароль один раз при установке и кладём его в appsettings.Production.json —
+// ASP.NET Core грузит этот файл поверх appsettings.json автоматически (ASPNETCORE_ENVIRONMENT по
+// умолчанию Production, Launcher его не переопределяет), плюс PostgresBootstrapService поднимает
+// initdb с --auth-local=scram-sha-256 (см. Infrastructure/Database/PostgresBootstrapService.cs) —
+// то есть сам пароль реально проверяется на уровне Postgres, а не только присутствует в конфиге.
+function GenerateRandomPassword(PwLength: Integer): string;
+const
+  Alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+var
+  I: Integer;
+begin
+  Randomize;
+  Result := '';
+  for I := 1 to PwLength do
+    Result := Result + Alphabet[Random(Length(Alphabet)) + 1];
+end;
+
+procedure WriteProductionConnectionStringIfMissing();
+var
+  SettingsPath: string;
+  Password: string;
+  Json: string;
+begin
+  SettingsPath := ExpandConstant('{app}\appsettings.Production.json');
+
+  // Апгрейд поверх существующей установки: пароль уже сгенерирован и записан в data-каталог Postgres
+  // при первом initdb — перегенерировать его здесь означало бы разойтись с реальным паролем роли в БД.
+  if FileExists(SettingsPath) then
+    Exit;
+
+  Password := GenerateRandomPassword(24);
+  Json := '{' + #13#10 +
+    '  "ConnectionStrings": {' + #13#10 +
+    '    "Default": "Host=127.0.0.1;Port=5544;Database=dental;Username=dental;Password=' + Password + '"' + #13#10 +
+    '  }' + #13#10 +
+    '}' + #13#10;
+
+  SaveStringToFile(SettingsPath, Json, False);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    WriteProductionConnectionStringIfMissing();
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResponseCode: Integer;

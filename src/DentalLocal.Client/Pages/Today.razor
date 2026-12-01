@@ -1,0 +1,117 @@
+@page "/today"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> Loc
+
+<PageTitle>@Loc["Page_Today_Title"] — DentalLocal</PageTitle>
+
+<PageHeader Title="@Loc["Page_Today_Title"]" Icon="@LucideIcons.CalendarCheck" Subtitle="@DateTime.Today.ToString("dddd, d MMMM yyyy")" />
+
+@if (_loading)
+{
+    <SkeletonList Rows="5" />
+}
+else if (_visits.Count == 0)
+{
+    <EmptyState Icon="@LucideIcons.CalendarCheck" Title="@Loc["Today_Empty"]" />
+}
+else
+{
+    <MudStack Spacing="2">
+        @foreach (var visit in _visits)
+        {
+            <div class="glass-card pa-4">
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                    <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h6" Class="font-weight-bold" Style="min-width:70px;">@visit.VisitTime.ToString("HH:mm")</MudText>
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.body1" Class="font-weight-bold" Style="cursor:pointer;" @onclick="@(() => Navigation.NavigateTo($"/patients/{visit.PatientId}"))">
+                                @visit.PatientFullName
+                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @visit.DoctorName · @visit.PatientPhone
+                            </MudText>
+                        </MudStack>
+                        <MudChip T="string" Size="Size.Small" Color="@StatusColor(visit.Status)">@StatusLabel(visit.Status)</MudChip>
+                        @if (visit.RemainingAmount > 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@LucideIcons.Debtors">
+                                @Loc["Today_Debt"]: @visit.RemainingAmount.ToString("N0") @Loc["Dashboard_Currency"]
+                            </MudChip>
+                        }
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1">
+                        <MudIconButton Icon="@LucideIcons.PhoneCall" Color="Color.Success" Size="Size.Small"
+                                       Href="@($"tel:{visit.PatientPhone}")" title="@Loc["Common_Call"]" />
+                        @if (visit.Status == VisitStatus.Planned)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                                       StartIcon="@LucideIcons.Check" OnClick="@(() => ConfirmAsync(visit.Id))">
+                                @Loc["Today_MarkArrived"]
+                            </MudButton>
+                        }
+                    </MudStack>
+                </MudStack>
+            </div>
+        }
+    </MudStack>
+}
+
+@code {
+    private List<VisitListItemDto> _visits = [];
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var visits = await Api.GetUpcomingVisitsAsync(0);
+            _visits = visits.OrderBy(v => v.VisitTime).ToList();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ConfirmAsync(Guid visitId)
+    {
+        try
+        {
+            await Api.ConfirmVisitAsync(visitId);
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private static Color StatusColor(VisitStatus status) => status switch
+    {
+        VisitStatus.Planned => Color.Default,
+        VisitStatus.Confirmed => Color.Success,
+        VisitStatus.Completed => Color.Info,
+        VisitStatus.Cancelled => Color.Error,
+        _ => Color.Default,
+    };
+
+    private string StatusLabel(VisitStatus status) => status switch
+    {
+        VisitStatus.Planned => Loc["Today_StatusPlanned"],
+        VisitStatus.Confirmed => Loc["Today_StatusArrived"],
+        VisitStatus.Completed => Loc["Today_StatusCompleted"],
+        VisitStatus.Cancelled => Loc["Today_StatusCancelled"],
+        _ => status.ToString(),
+    };
+}

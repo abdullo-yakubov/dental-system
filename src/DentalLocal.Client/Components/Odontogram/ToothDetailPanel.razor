@@ -1,6 +1,7 @@
 ﻿@inject ApiClient Api
 @inject ISnackbar Snackbar
 @using DentalLocal.Shared.Contracts.Icd
+@using DentalLocal.Shared.Contracts.Procedures
 
 <MudCard Class="mt-3 pa-3" Elevation="3">
     <MudCardHeader>
@@ -11,7 +12,7 @@
             }
             else
             {
-                <MudText Typo="Typo.subtitle1">Зуб @ToothNumber, поверхность «@GetSurfaceName(SurfaceCode)»</MudText>
+                <MudText Typo="Typo.subtitle1">Зуб @ToothNumber, поверхности «@string.Join(", ", _selectedSurfaceCodes.Select(GetSurfaceName))»</MudText>
             }
         </CardHeaderContent>
         <CardHeaderActions>
@@ -23,6 +24,18 @@
         </CardHeaderActions>
     </MudCardHeader>
     <MudCardContent>
+        @if (MultiToothNumbers is not { Count: > 1 })
+        {
+            <MudText Typo="Typo.caption" Class="mb-1 d-block">Поверхности (можно выбрать несколько)</MudText>
+            <MudChipSet T="string" SelectedValues="_selectedSurfaceCodes" SelectedValuesChanged="OnSurfacesChanged"
+                        MultiSelection="true" Class="mb-3">
+                @foreach (var code in AllSurfaceCodes)
+                {
+                    <MudChip T="string" Value="code" Variant="Variant.Outlined" Size="Size.Small">@GetSurfaceName(code)</MudChip>
+                }
+            </MudChipSet>
+        }
+
         <MudSelect T="ToothStateType" @bind-Value="_status" Label="Статус/диагноз" Class="mb-3">
             @foreach (ToothStateType s in Enum.GetValues<ToothStateType>())
             {
@@ -40,10 +53,31 @@
                           ToStringFunc="@(x => x == null ? "" : $"{x.Code} — {x.Description}")"
                           ResetValueOnEmptyText="true" CoerceText="true" CoerceValue="false" Class="mb-3" />
 
-        <MudTextField @bind-Value="_comment" Label="Комментарий врача" Lines="2" />
+        <MudTextField @bind-Value="_comment" Label="Комментарий врача" Lines="2" Class="@(VisitId.HasValue ? "mb-3" : "")" />
+
+        @if (VisitId.HasValue)
+        {
+            @* Процедура попадает в счёт визита, материалы списываются по норме — одна транзакция
+               (SaveToothTreatmentCommand, ADR 010 доработка №2). Без выбора процедуры сохраняется
+               только диагноз/статус, без движения по счёту/складу. *@
+            <MudDivider Class="mb-3" />
+            <MudText Typo="Typo.caption" Class="mb-1 d-block">Выполненная процедура (необязательно — попадёт в счёт визита)</MudText>
+            <MudAutocomplete T="ProcedureDto" Label="Процедура" Value="_procedure" ValueChanged="OnProcedureChanged"
+                              SearchFunc="SearchProceduresAsync"
+                              ToStringFunc="@(p => p == null ? "" : $"{p.Name} — {p.Price}")"
+                              ResetValueOnEmptyText="true" CoerceText="true" CoerceValue="false" Class="mb-3" />
+
+            @if (_procedure is not null)
+            {
+                <MudStack Row="true" Spacing="2" Class="mb-3">
+                    <MudNumericField T="int" @bind-Value="_quantity" Label="Количество" Min="1" Style="max-width: 120px;" />
+                    <MudNumericField T="decimal" @bind-Value="_price" Label="Цена" Min="0" Format="N2" />
+                </MudStack>
+            }
+        }
     </MudCardContent>
     <MudCardActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving || _selectedSurfaceCodes.Count == 0">
             @(_saving ? "Сохранение..." : "Применить")
         </MudButton>
     </MudCardActions>
@@ -52,7 +86,10 @@
 @code {
     [Parameter] public Guid PatientId { get; set; }
     [Parameter] public int ToothNumber { get; set; }
-    [Parameter] public string SurfaceCode { get; set; } = "O";
+
+    /// <summary>Поверхности, выбранные до открытия панели (клик по одной или нескольким в
+    /// одонтограмме) — дальше можно скорректировать чекбоксами внутри панели.</summary>
+    [Parameter] public IReadOnlyList<string> SurfaceCodes { get; set; } = ["O"];
     [Parameter] public ToothStateType CurrentState { get; set; }
     [Parameter] public Guid? VisitId { get; set; }
     [Parameter] public IReadOnlyList<int>? MultiToothNumbers { get; set; }
@@ -60,16 +97,49 @@
     [Parameter] public Action? OnClose { get; set; }
     [Parameter] public Action? OnShowHistory { get; set; }
 
+    private static readonly string[] AllSurfaceCodes = ["M", "D", "O", "I", "B", "L"];
+
     private ToothStateType _status;
     private string? _diagnosis;
     private IcdCodeDto? _icd10;
     private IcdCodeDto? _icd11;
     private string? _comment;
     private bool _saving;
+    private IReadOnlyCollection<string> _selectedSurfaceCodes = [];
+
+    private IReadOnlyList<ProcedureDto> _procedures = [];
+    private ProcedureDto? _procedure;
+    private int _quantity = 1;
+    private decimal _price;
 
     protected override void OnParametersSet()
     {
         _status = CurrentState;
+        _selectedSurfaceCodes = SurfaceCodes;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!VisitId.HasValue) return;
+
+        try { _procedures = await Api.GetProceduresAsync(); }
+        catch (ApiException) { _procedures = []; }
+    }
+
+    private void OnSurfacesChanged(IReadOnlyCollection<string> values) => _selectedSurfaceCodes = values;
+
+    private Task<IEnumerable<ProcedureDto>> SearchProceduresAsync(string search, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return Task.FromResult<IEnumerable<ProcedureDto>>(_procedures.Take(20));
+
+        return Task.FromResult(_procedures.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void OnProcedureChanged(ProcedureDto? procedure)
+    {
+        _procedure = procedure;
+        _price = procedure?.Price ?? 0;
     }
 
     private async Task<IEnumerable<IcdCodeDto>> SearchIcd10Async(string search, CancellationToken ct)
@@ -88,23 +158,44 @@
 
     private async Task SaveAsync()
     {
+        if (_selectedSurfaceCodes.Count == 0) return;
+
         _saving = true;
         try
         {
-            var request = new AddToothSurfaceRecordRequest(
-                SurfaceCode, _status, _diagnosis, _icd10?.Code, _icd11?.Code, VisitId, _comment);
+            var surfaceCodes = _selectedSurfaceCodes.ToList();
+            var toothNumbers = MultiToothNumbers is { Count: > 1 } ? MultiToothNumbers : [ToothNumber];
 
-            if (MultiToothNumbers is { Count: > 1 })
+            if (VisitId.HasValue && _procedure is not null)
             {
-                foreach (var toothNumber in MultiToothNumbers)
-                    await Api.AddToothSurfaceRecordAsync(PatientId, (short)toothNumber, request);
+                // Процедура выбрана — сохраняем единой транзакцией (история + состояние + счёт визита
+                // + списание материалов), см. SaveToothTreatmentCommand (ADR 010, доработка №2).
+                var treatmentRequest = new SaveToothTreatmentRequest(
+                    VisitId.Value, surfaceCodes, _status, _diagnosis, _icd10?.Code, _icd11?.Code, _comment,
+                    _procedure.Id, _quantity, _price, null);
 
-                Snackbar.Add($"Диагноз применён к {MultiToothNumbers.Count} зубам.", Severity.Success);
+                foreach (var toothNumber in toothNumbers)
+                    await Api.SaveToothTreatmentAsync(PatientId, (short)toothNumber, treatmentRequest);
+
+                Snackbar.Add(
+                    toothNumbers.Count > 1
+                        ? $"Процедура «{_procedure.Name}» применена к {toothNumbers.Count} зубам, добавлена в счёт визита."
+                        : $"Зуб {ToothNumber}: «{_procedure.Name}» добавлена в счёт визита.",
+                    Severity.Success);
             }
             else
             {
-                await Api.AddToothSurfaceRecordAsync(PatientId, (short)ToothNumber, request);
-                Snackbar.Add($"Зуб {ToothNumber} ({GetSurfaceName(SurfaceCode)}) обновлён.", Severity.Success);
+                var request = new AddToothSurfaceRecordRequest(
+                    surfaceCodes, _status, _diagnosis, _icd10?.Code, _icd11?.Code, VisitId, _comment);
+
+                foreach (var toothNumber in toothNumbers)
+                    await Api.AddToothSurfaceRecordAsync(PatientId, (short)toothNumber, request);
+
+                Snackbar.Add(
+                    toothNumbers.Count > 1
+                        ? $"Диагноз применён к {toothNumbers.Count} зубам."
+                        : $"Зуб {ToothNumber} ({string.Join(", ", surfaceCodes.Select(GetSurfaceName))}) обновлён.",
+                    Severity.Success);
             }
 
             if (OnStateSaved != null) await OnStateSaved();

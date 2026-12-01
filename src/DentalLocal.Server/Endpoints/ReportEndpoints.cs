@@ -1,6 +1,7 @@
 using DentalLocal.Application.Common;
 using DentalLocal.Application.Features.Analytics;
 using DentalLocal.Application.Features.Payments;
+using DentalLocal.Domain.Entities;
 using DentalLocal.Domain.Repositories;
 using DentalLocal.Server.Common;
 using MediatR;
@@ -20,53 +21,33 @@ public static class ReportEndpoints
         // GET /api/v1/reports/patients/{id}/agreement
         group.MapGet("/patients/{id:guid}/agreement", async (Guid id, IUnitOfWork unitOfWork, IPdfService pdfService, CancellationToken ct) =>
         {
-            var patient = await unitOfWork.Patients.GetByIdAsync(id, ct);
-            if (patient == null)
-            {
-                return Results.NotFound(new { error = "Пациент не найден." });
-            }
-
-            var pdfBytes = pdfService.GenerateAgreementPdf(patient);
-            return Results.File(pdfBytes, "application/pdf", $"Договор_{patient.LastName}.pdf");
+            var result = await GetPatientAsync(id, unitOfWork, ct);
+            return result.ToFileResult(patient =>
+                Results.File(pdfService.GenerateAgreementPdf(patient), "application/pdf", $"Договор_{patient.LastName}.pdf"));
         });
 
         // GET /api/v1/reports/patients/{id}/consent
         group.MapGet("/patients/{id:guid}/consent", async (Guid id, IUnitOfWork unitOfWork, IPdfService pdfService, CancellationToken ct) =>
         {
-            var patient = await unitOfWork.Patients.GetByIdAsync(id, ct);
-            if (patient == null)
-            {
-                return Results.NotFound(new { error = "Пациент не найден." });
-            }
-
-            var pdfBytes = pdfService.GenerateConsentPdf(patient);
-            return Results.File(pdfBytes, "application/pdf", $"Согласие_{patient.LastName}.pdf");
+            var result = await GetPatientAsync(id, unitOfWork, ct);
+            return result.ToFileResult(patient =>
+                Results.File(pdfService.GenerateConsentPdf(patient), "application/pdf", $"Согласие_{patient.LastName}.pdf"));
         });
 
         // GET /api/v1/reports/visits/{id}/prescription
         group.MapGet("/visits/{id:guid}/prescription", async (Guid id, IUnitOfWork unitOfWork, IPdfService pdfService, CancellationToken ct) =>
         {
-            var visit = await unitOfWork.Visits.GetByIdWithItemsAsync(id, ct);
-            if (visit == null)
-            {
-                return Results.NotFound(new { error = "Визит не найден." });
-            }
-
-            var pdfBytes = pdfService.GeneratePrescriptionPdf(visit);
-            return Results.File(pdfBytes, "application/pdf", $"Рецепт_{visit.Patient?.LastName ?? ""}.pdf");
+            var result = await GetVisitAsync(id, unitOfWork, ct);
+            return result.ToFileResult(visit =>
+                Results.File(pdfService.GeneratePrescriptionPdf(visit), "application/pdf", $"Рецепт_{visit.Patient?.LastName ?? ""}.pdf"));
         });
 
         // GET /api/v1/reports/visits/{id}/invoice
         group.MapGet("/visits/{id:guid}/invoice", async (Guid id, IUnitOfWork unitOfWork, IPdfService pdfService, CancellationToken ct) =>
         {
-            var visit = await unitOfWork.Visits.GetByIdWithItemsAsync(id, ct);
-            if (visit == null)
-            {
-                return Results.NotFound(new { error = "Визит не найден." });
-            }
-
-            var pdfBytes = pdfService.GenerateInvoicePdf(visit);
-            return Results.File(pdfBytes, "application/pdf", $"Чек_{visit.Patient?.LastName ?? ""}.pdf");
+            var result = await GetVisitAsync(id, unitOfWork, ct);
+            return result.ToFileResult(visit =>
+                Results.File(pdfService.GenerateInvoicePdf(visit), "application/pdf", $"Чек_{visit.Patient?.LastName ?? ""}.pdf"));
         });
 
         // POST /api/v1/reports/debtors/export -> 202 Accepted { jobId }. Список должников может быть
@@ -93,30 +74,43 @@ public static class ReportEndpoints
 
         // GET /api/v1/reports/download/{jobId} — забрать результат завершённой джобы экспорта.
         group.MapGet("/download/{jobId:guid}", (Guid jobId, IJobResultStore resultStore) =>
-            resultStore.TryGet(jobId, out var content, out var contentType, out var fileName)
-                ? Results.File(content, contentType, fileName)
-                : Results.NotFound(new { error = "Результат ещё не готов или устарел." }));
+        {
+            var result = resultStore.TryGet(jobId, out var content, out var contentType, out var fileName)
+                ? Result.Success((Content: content, ContentType: contentType, FileName: fileName))
+                : Result.Failure<(byte[] Content, string ContentType, string FileName)>(
+                    Error.NotFound("Report.ResultNotReady", "Результат ещё не готов или устарел."));
+
+            return result.ToFileResult(r => Results.File(r.Content, r.ContentType, r.FileName));
+        });
 
         // GET /api/v1/reports/procedures/export
         group.MapGet("/procedures/export", async (int? count, ISender sender, IExcelExportService excel, CancellationToken ct) =>
         {
             var result = await sender.Send(new GetTopProceduresQuery(count ?? 20), ct);
-            if (result.IsFailure)
-                return Results.Problem(result.Error.Message);
-
-            var bytes = excel.ExportTopProcedures(result.Value);
-            return Results.File(bytes, ExcelMimeType, "Топ_процедур.xlsx");
+            return result.ToFileResult(stats => Results.File(excel.ExportTopProcedures(stats), ExcelMimeType, "Топ_процедур.xlsx"));
         }).WithRequestTimeout(RequestTimeoutPolicies.Long);
 
         // GET /api/v1/reports/workload/export
         group.MapGet("/workload/export", async (DateOnly? from, DateOnly? to, ISender sender, IExcelExportService excel, CancellationToken ct) =>
         {
             var result = await sender.Send(new GetDoctorWorkloadStatsQuery(from, to), ct);
-            if (result.IsFailure)
-                return Results.Problem(result.Error.Message);
-
-            var bytes = excel.ExportWorkloadStats(result.Value);
-            return Results.File(bytes, ExcelMimeType, "Загрузка_врача.xlsx");
+            return result.ToFileResult(stats => Results.File(excel.ExportWorkloadStats(stats), ExcelMimeType, "Загрузка_врача.xlsx"));
         }).WithRequestTimeout(RequestTimeoutPolicies.Long);
+    }
+
+    private static async Task<Result<Patient>> GetPatientAsync(Guid id, IUnitOfWork unitOfWork, CancellationToken ct)
+    {
+        var patient = await unitOfWork.Patients.GetByIdAsync(id, ct);
+        return patient is null
+            ? Result.Failure<Patient>(Error.NotFound("Patient.NotFound", "Пациент не найден."))
+            : Result.Success(patient);
+    }
+
+    private static async Task<Result<Visit>> GetVisitAsync(Guid id, IUnitOfWork unitOfWork, CancellationToken ct)
+    {
+        var visit = await unitOfWork.Visits.GetByIdWithItemsAsync(id, ct);
+        return visit is null
+            ? Result.Failure<Visit>(Error.NotFound("Visit.NotFound", "Визит не найден."))
+            : Result.Success(visit);
     }
 }

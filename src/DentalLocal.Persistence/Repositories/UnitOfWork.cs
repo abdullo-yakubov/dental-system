@@ -35,7 +35,12 @@ public class UnitOfWork : IUnitOfWork
         IPrescriptionRepository prescriptions,
         IWarrantyRepository warranties,
         IDoctorScheduleRepository doctorSchedules,
-        IClinicScheduleRepository clinicSchedules)
+        IClinicScheduleRepository clinicSchedules,
+        INotificationRepository notifications,
+        IProcedureMaterialNormRepository procedureMaterialNorms,
+        ICashShiftRepository cashShifts,
+        IUserRepository users,
+        IMaintenanceStateRepository maintenanceState)
     {
         _context = context;
         Patients = patients;
@@ -64,6 +69,11 @@ public class UnitOfWork : IUnitOfWork
         Warranties = warranties;
         DoctorSchedules = doctorSchedules;
         ClinicSchedules = clinicSchedules;
+        Notifications = notifications;
+        ProcedureMaterialNorms = procedureMaterialNorms;
+        CashShifts = cashShifts;
+        Users = users;
+        MaintenanceState = maintenanceState;
     }
 
     public IPatientRepository Patients { get; }
@@ -92,6 +102,13 @@ public class UnitOfWork : IUnitOfWork
     public IWarrantyRepository Warranties { get; }
     public IDoctorScheduleRepository DoctorSchedules { get; }
     public IClinicScheduleRepository ClinicSchedules { get; }
+    public INotificationRepository Notifications { get; }
+    public IProcedureMaterialNormRepository ProcedureMaterialNorms { get; }
+    public ICashShiftRepository CashShifts { get; }
+
+    // === AGENT A ===
+    public IUserRepository Users { get; }
+    public IMaintenanceStateRepository MaintenanceState { get; }
 
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

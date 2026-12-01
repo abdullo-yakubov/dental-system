@@ -48,6 +48,29 @@ public class ReversePaymentCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_OriginalAlreadyHasReversal_ReturnsConflictWithoutChangingBalance()
+    {
+        var uow = new FakeUnitOfWork();
+        var patient = CreatePatient();
+        var visit = Visit.Create(patient.Id, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)),
+            new TimeOnly(10, 0), "Курбонали", null, null, null);
+        visit.AddItem(Guid.NewGuid(), null, 100_000m, 1, null);
+        var original = Payment.Create(visit.Id, patient.Id, 50_000m, PaymentMethod.Cash, PaymentKind.AtTreatment, null);
+        var reversal = Payment.CreateReversal(original, "исправление");
+        uow.VisitsData.Add(visit);
+        uow.PatientsData.Add(patient);
+        uow.PaymentsData.AddRange([original, reversal]);
+
+        var handler = new ReversePaymentCommandHandler(uow, CreateMapper());
+        var result = await handler.Handle(new ReversePaymentCommand(original.Id, "повтор"), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Payment.AlreadyReversed", result.Error.Code);
+        Assert.Equal(0m, visit.TotalPaid);
+        Assert.Equal(2, uow.PaymentsData.Count);
+    }
+
+    [Fact]
     public async Task Handle_ValidPayment_RestoresVisitBalanceAndReopensDebt()
     {
         var uow = new FakeUnitOfWork();

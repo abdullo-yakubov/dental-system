@@ -1,5 +1,6 @@
 ﻿@inject ApiClient Api
 @inject ISnackbar Snackbar
+@using DentalLocal.Shared.Contracts.TreatmentPlans
 
 <div class="odontogram-container">
     @if (_loading)
@@ -29,34 +30,81 @@
             </MudStack>
         </MudStack>
 
-        @if (_enable3DOdontogram)
+        @if (_plannedTeeth.Count > 0)
+        {
+            @* План vs факт (ADR 010, доработка №4): позиции TreatmentPlanItem, привязанные к зубу,
+               ещё не отмеченные выполненными — подсвечиваются пунктиром поверх текущего статуса. *@
+            <MudChipSet T="PlanViewMode" SelectedValue="_planViewMode" SelectedValueChanged="OnPlanViewModeChanged"
+                        Class="mb-2" Filter="true">
+                <MudChip T="PlanViewMode" Value="PlanViewMode.Fact" Size="Size.Small">Факт</MudChip>
+                <MudChip T="PlanViewMode" Value="PlanViewMode.Plan" Size="Size.Small">План</MudChip>
+                <MudChip T="PlanViewMode" Value="PlanViewMode.Both" Size="Size.Small">Совмещённо</MudChip>
+            </MudChipSet>
+        }
+
+        @if (_show3D)
         {
             <Odontogram3D PatientId="PatientId" Odontogram="_odontogram" IsDeciduous="_isDeciduous"
                           OnToothClick="OnToothClick"
                           OnSelectionChanged="OnJsSelectionChanged"
-                          SelectedTeeth="@(_multiSelectMode ? _multiSelectedTeeth : [])" />
+                          OnUnavailable="OnThreeDUnavailable"
+                          SelectedTeeth="@(_multiSelectMode ? _multiSelectedTeeth : [])"
+                          PlannedTeeth="@(_planViewMode == PlanViewMode.Fact ? [] : _plannedTeeth)" />
         }
         else
         {
-            <EmptyState Icon="@LucideIcons.Package" Title="3D-одонтограмма выключена"
-                        Description="Включите её в Настройках, чтобы видеть интерактивную 3D-модель зубного ряда." />
+            @* 2D SVG-фолбэк — используется если 3D выключен в настройках или WebGL недоступен
+               (см. ADR 010, доработка №3). Полный функциональный паритет с 3D: те же клики по
+               поверхности/зубу, тот же мультивыбор, та же панель диагноза и таймлайн. *@
+            <div class="odontogram-wrapper">
+                <div class="jaw-label">Верхняя челюсть</div>
+                <div class="jaw-row">
+                    @foreach (var n in (_isDeciduous ? UpperDeciduous : UpperAdult))
+                    {
+                        <div class="tooth-cell @GetToothCellClass(n)"
+                             @onclick="() => OnToothClick(n, null)" title="@GetToothLabel(n)">
+                            <SvgTooth ToothNumber="n" State="GetToothState(n)"
+                                      SurfaceStates="GetSurfaceStates(n)"
+                                      SelectedSurfaces="GetSelectedSurfaces(n)"
+                                      OnSurfaceClick="OnSvgSurfaceClick" />
+                            <span class="tooth-number">@n</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="jaw-row lower">
+                    @foreach (var n in (_isDeciduous ? LowerDeciduous : LowerAdult))
+                    {
+                        <div class="tooth-cell @GetToothCellClass(n)"
+                             @onclick="() => OnToothClick(n, null)" title="@GetToothLabel(n)">
+                            <SvgTooth ToothNumber="n" State="GetToothState(n)"
+                                      SurfaceStates="GetSurfaceStates(n)"
+                                      SelectedSurfaces="GetSelectedSurfaces(n)"
+                                      OnSurfaceClick="OnSvgSurfaceClick" />
+                            <span class="tooth-number">@n</span>
+                        </div>
+                    }
+                </div>
+                <div class="jaw-label">Нижняя челюсть</div>
+            </div>
         }
 
         <!-- Legend -->
         <OdontogramLegend />
 
-        <!-- Surface edit panel (клик по зубу в 3D открывает редактирование сразу) -->
-        @if (_selectedSurface.HasValue)
+        <!-- Surface edit panel: мультивыбор поверхностей одного зуба (ADR 010, доработка №1) —
+             клик по нескольким поверхностям подряд добавляет их в один набор, сохраняемый одной записью. -->
+        @if (_editingTooth.HasValue && _editingSurfaces.Count > 0)
         {
             <ToothDetailPanel
                 PatientId="PatientId"
-                ToothNumber="_selectedSurface.Value.ToothNumber"
-                SurfaceCode="_selectedSurface.Value.SurfaceCode"
-                CurrentState="GetToothState(_selectedSurface.Value.ToothNumber)"
+                ToothNumber="_editingTooth.Value"
+                SurfaceCodes="_editingSurfaces"
+                CurrentState="GetToothState(_editingTooth.Value)"
                 VisitId="VisitId"
                 OnStateSaved="OnStateSaved"
-                OnShowHistory="() => _selectedToothNumber = _selectedSurface.Value.ToothNumber"
-                OnClose="() => _selectedSurface = null" />
+                OnShowHistory="() => _selectedToothNumber = _editingTooth.Value"
+                OnClose="ClearEditingSurfaces" />
         }
 
         <!-- Tooth timeline panel (открывается кнопкой "История" из ToothDetailPanel) -->
@@ -74,7 +122,7 @@
             <ToothDetailPanel
                 PatientId="PatientId"
                 ToothNumber="_multiSelectedTeeth.First()"
-                SurfaceCode="O"
+                SurfaceCodes="@(new[] { "O" })"
                 CurrentState="GetToothState(_multiSelectedTeeth.First())"
                 MultiToothNumbers="_multiSelectedTeeth.ToList()"
                 VisitId="VisitId"
@@ -91,13 +139,32 @@
     private OdontogramDto? _odontogram;
     private bool _loading = true;
     private int? _selectedToothNumber;
-    private (int ToothNumber, string SurfaceCode)? _selectedSurface;
+
+    // Мультивыбор поверхностей одного зуба (ADR 010, доработка №1): накапливаются кликами по
+    // поверхностям одного и того же зуба, пока не откроют другой зуб/отменят выбор.
+    private int? _editingTooth;
+    private List<string> _editingSurfaces = [];
     private bool _isDeciduous;
     private IReadOnlyCollection<bool> _modeSelection = [];
     private bool _multiSelectMode;
     private readonly HashSet<int> _multiSelectedTeeth = [];
     private bool _showMultiSelectPanel;
     private bool _enable3DOdontogram;
+    private bool _threeDUnavailable;
+
+    private bool _show3D => _enable3DOdontogram && !_threeDUnavailable;
+
+    // План vs факт (ADR 010, доработка №4): зубы с незавершёнными позициями активного плана лечения.
+    private readonly HashSet<int> _plannedTeeth = [];
+    private PlanViewMode _planViewMode = PlanViewMode.Fact;
+
+    private enum PlanViewMode { Fact, Plan, Both }
+
+    // FDI-нумерация постоянных/молочных зубов для 2D-сетки (см. ADR 010, доработка №3).
+    private static readonly int[] UpperAdult = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+    private static readonly int[] LowerAdult = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+    private static readonly int[] UpperDeciduous = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65];
+    private static readonly int[] LowerDeciduous = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75];
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,6 +187,7 @@
         try
         {
             _odontogram = await Api.GetOdontogramAsync(PatientId);
+            await LoadPlannedTeethAsync();
         }
         catch (ApiException ex)
         {
@@ -129,6 +197,43 @@
         {
             _loading = false;
         }
+    }
+
+    // Активный план лечения → незавершённые позиции, привязанные к зубу (ADR 010, доработка №4).
+    // Ошибка загрузки плана не должна ломать саму одонтограмму — тихо оставляем "план" пустым.
+    private async Task LoadPlannedTeethAsync()
+    {
+        _plannedTeeth.Clear();
+        try
+        {
+            var plans = await Api.GetPatientTreatmentPlansAsync(PatientId);
+            foreach (var plan in plans.Where(p => p.Status == TreatmentPlanStatus.Active))
+            {
+                foreach (var item in plan.Items.Where(i => !i.IsCompleted && i.ToothNumber.HasValue))
+                    _plannedTeeth.Add(item.ToothNumber!.Value);
+            }
+        }
+        catch (ApiException)
+        {
+            // не критично для отображения одонтограммы
+        }
+    }
+
+    private void OnPlanViewModeChanged(PlanViewMode mode) => _planViewMode = mode;
+
+    private string GetToothCellClass(int toothNumber)
+    {
+        var classes = new List<string>();
+        if (_multiSelectMode && _multiSelectedTeeth.Contains(toothNumber))
+            classes.Add("tooth-multi-selected");
+
+        var isPlanned = _plannedTeeth.Contains(toothNumber);
+        if (isPlanned && _planViewMode is PlanViewMode.Plan or PlanViewMode.Both)
+            classes.Add("tooth-planned");
+        if (_planViewMode == PlanViewMode.Plan && !isPlanned)
+            classes.Add("tooth-dimmed");
+
+        return string.Join(' ', classes);
     }
 
     // Чипы "Взрослые/Молочные" не были связаны с _isDeciduous (переключение не работало
@@ -145,6 +250,33 @@
         return tooth?.State ?? ToothStateType.Healthy;
     }
 
+    private string GetToothLabel(int toothNumber) => $"Зуб {toothNumber} — {GetToothState(toothNumber)}";
+
+    private Dictionary<string, ToothStateType>? GetSurfaceStates(int toothNumber) =>
+        _odontogram?.SurfaceStates
+            .Where(s => s.ToothNumber == toothNumber)
+            .ToDictionary(s => s.SurfaceCode, s => s.Status);
+
+    // Подсветка активно выбранных поверхностей в 2D — паритет с рамкой выбора в 3D.
+    private IReadOnlyCollection<string>? GetSelectedSurfaces(int toothNumber) =>
+        _editingTooth == toothNumber ? _editingSurfaces : null;
+
+    private void ClearEditingSurfaces()
+    {
+        _editingTooth = null;
+        _editingSurfaces = [];
+    }
+
+    private void OnSvgSurfaceClick((string SurfaceCode, int ToothNumber) click) =>
+        OnToothClick(click.ToothNumber, click.SurfaceCode);
+
+    // WebGL/модель недоступны — переключаемся на 2D без перезагрузки страницы (ADR 010, доработка №3).
+    private void OnThreeDUnavailable()
+    {
+        _threeDUnavailable = true;
+        StateHasChanged();
+    }
+
     private void OnToothClick(int toothNumber, string? surfaceCode)
     {
         if (_multiSelectMode)
@@ -157,13 +289,27 @@
         if (surfaceCode is null)
         {
             // Клик по корню/мимо поверхности — открыть историю зуба (§9 промта на 3D-одонтограмму).
-            _selectedSurface = null;
+            ClearEditingSurfaces();
             _selectedToothNumber = toothNumber;
             return;
         }
 
         _selectedToothNumber = null;
-        _selectedSurface = _selectedSurface?.ToothNumber == toothNumber ? null : (toothNumber, surfaceCode);
+
+        if (_editingTooth != toothNumber)
+        {
+            // Новый зуб — начинаем новый набор поверхностей с той, по которой кликнули.
+            _editingTooth = toothNumber;
+            _editingSurfaces = [surfaceCode];
+            return;
+        }
+
+        // Повторный клик по той же поверхности того же зуба — снять её из набора, иначе добавить.
+        if (!_editingSurfaces.Remove(surfaceCode))
+            _editingSurfaces.Add(surfaceCode);
+
+        if (_editingSurfaces.Count == 0)
+            _editingTooth = null;
     }
 
     // Shift+клик в 3D-режиме (§9) — синхронизируем с мультивыбором наравне с кнопкой "Режим мультивыбора".
@@ -172,7 +318,7 @@
         if (selection.Count == 0) return;
         _multiSelectMode = true;
         _selectedToothNumber = null;
-        _selectedSurface = null;
+        ClearEditingSurfaces();
         _multiSelectedTeeth.Clear();
         foreach (var tooth in selection) _multiSelectedTeeth.Add(tooth);
     }
@@ -185,7 +331,7 @@
         if (_multiSelectMode)
         {
             _selectedToothNumber = null;
-            _selectedSurface = null;
+            ClearEditingSurfaces();
         }
     }
 
@@ -203,7 +349,7 @@
     private async Task OnStateSaved()
     {
         _odontogram = await Api.GetOdontogramAsync(PatientId);
-        _selectedSurface = null;
+        ClearEditingSurfaces();
         StateHasChanged();
     }
 }

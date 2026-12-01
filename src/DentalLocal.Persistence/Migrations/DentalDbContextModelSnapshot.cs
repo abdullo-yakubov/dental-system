@@ -159,6 +159,10 @@ namespace DentalLocal.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id")
                         .HasName("pk_audit_log");
 
@@ -167,6 +171,9 @@ namespace DentalLocal.Persistence.Migrations
 
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_audit_log_occurred_at");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_audit_log_user_id");
 
                     b.ToTable("audit_log", "dental");
                 });
@@ -198,6 +205,10 @@ namespace DentalLocal.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_valid");
 
+                    b.Property<DateTimeOffset?>("LastTestRestoreAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_test_restore_at");
+
                     b.Property<string>("Note")
                         .HasColumnType("text")
                         .HasColumnName("note");
@@ -205,6 +216,10 @@ namespace DentalLocal.Persistence.Migrations
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint")
                         .HasColumnName("size_bytes");
+
+                    b.Property<bool?>("TestRestoreSucceeded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("test_restore_succeeded");
 
                     b.Property<short>("Trigger")
                         .HasColumnType("smallint")
@@ -221,6 +236,74 @@ namespace DentalLocal.Persistence.Migrations
                         .HasDatabaseName("ix_backup_records_created_at");
 
                     b.ToTable("backup_records", "dental");
+                });
+
+            modelBuilder.Entity("DentalLocal.Domain.Entities.CashShift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("ClosedByName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("closed_by_name");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<decimal?>("ClosingCashAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("closing_cash_amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<string>("OpenedByName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("opened_by_name");
+
+                    b.Property<Guid?>("OpenedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by_user_id");
+
+                    b.Property<decimal>("OpeningCashAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("opening_cash_amount");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_shifts");
+
+                    b.HasIndex("ClosedAt")
+                        .HasDatabaseName("ix_cash_shifts_closed_at");
+
+                    b.HasIndex("OpenedAt")
+                        .HasDatabaseName("ix_cash_shifts_opened_at");
+
+                    b.ToTable("cash_shifts", "dental");
                 });
 
             modelBuilder.Entity("DentalLocal.Domain.Entities.ClinicSchedule", b =>
@@ -508,6 +591,43 @@ namespace DentalLocal.Persistence.Migrations
                     b.ToTable("icd11_codes", "dental");
                 });
 
+            modelBuilder.Entity("DentalLocal.Domain.Entities.MaintenanceState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("LastBackupAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_backup_at");
+
+                    b.Property<DateTimeOffset?>("LastBackupTestRestoreAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_backup_test_restore_at");
+
+                    b.Property<DateTimeOffset?>("LastIntegrityCheckAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_integrity_check_at");
+
+                    b.Property<DateTimeOffset?>("LastLowStockCheckAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_low_stock_check_at");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_maintenance_state");
+
+                    b.ToTable("maintenance_state", "dental");
+                });
+
             modelBuilder.Entity("DentalLocal.Domain.Entities.Material", b =>
                 {
                     b.Property<Guid>("Id")
@@ -615,6 +735,68 @@ namespace DentalLocal.Persistence.Migrations
                         .HasDatabaseName("ix_material_usages_visit_id");
 
                     b.ToTable("material_usages", "dental");
+                });
+
+            modelBuilder.Entity("DentalLocal.Domain.Entities.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_read");
+
+                    b.Property<string>("MessageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("message_key");
+
+                    b.Property<string>("MessageParamsJson")
+                        .HasColumnType("text")
+                        .HasColumnName("message_params_json");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid?>("RelatedEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("related_entity_id");
+
+                    b.Property<string>("RelatedEntityType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("related_entity_type");
+
+                    b.Property<short>("Severity")
+                        .HasColumnType("smallint")
+                        .HasColumnName("severity");
+
+                    b.Property<short>("Type")
+                        .HasColumnType("smallint")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_notifications_created_at");
+
+                    b.HasIndex("IsRead")
+                        .HasDatabaseName("ix_notifications_is_read");
+
+                    b.ToTable("notifications", "dental");
                 });
 
             modelBuilder.Entity("DentalLocal.Domain.Entities.Patient", b =>
@@ -1095,6 +1277,47 @@ namespace DentalLocal.Persistence.Migrations
                     b.ToTable("procedure_categories", "dental");
                 });
 
+            modelBuilder.Entity("DentalLocal.Domain.Entities.ProcedureMaterialNorm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<Guid>("ProcedureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("procedure_id");
+
+                    b.Property<decimal>("QuantityPerUnit")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_per_unit");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_procedure_material_norms");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_procedure_material_norms_material_id");
+
+                    b.HasIndex("ProcedureId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_procedure_material_norms_procedure_id_material_id");
+
+                    b.ToTable("procedure_material_norms", "dental");
+                });
+
             modelBuilder.Entity("DentalLocal.Domain.Entities.Reminder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1268,6 +1491,10 @@ namespace DentalLocal.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
                     b.Property<string>("Diagnosis")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -1287,6 +1514,16 @@ namespace DentalLocal.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("icd11code");
 
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("ProcedureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("procedure_id");
+
                     b.Property<short>("Status")
                         .HasColumnType("smallint")
                         .HasColumnName("status");
@@ -1300,6 +1537,10 @@ namespace DentalLocal.Persistence.Migrations
                     b.Property<Guid>("ToothId")
                         .HasColumnType("uuid")
                         .HasColumnName("tooth_id");
+
+                    b.Property<Guid?>("TreatmentPlanItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("treatment_plan_item_id");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1320,6 +1561,12 @@ namespace DentalLocal.Persistence.Migrations
 
                     b.HasIndex("ChangedAt")
                         .HasDatabaseName("ix_tooth_surface_history_changed_at");
+
+                    b.HasIndex("ProcedureId")
+                        .HasDatabaseName("ix_tooth_surface_history_procedure_id");
+
+                    b.HasIndex("TreatmentPlanItemId")
+                        .HasDatabaseName("ix_tooth_surface_history_treatment_plan_item_id");
 
                     b.HasIndex("VisitId")
                         .HasDatabaseName("ix_tooth_surface_history_visit_id");
@@ -1486,6 +1733,54 @@ namespace DentalLocal.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_treatment_plan_items_tooth_number", "tooth_number IS NULL OR tooth_number IN (11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,28,31,32,33,34,35,36,37,38,41,42,43,44,45,46,47,48)");
                         });
+                });
+
+            modelBuilder.Entity("DentalLocal.Domain.Entities.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("full_name");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("PinHash")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("pin_hash");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_users");
+
+                    b.HasIndex("IsArchived")
+                        .HasDatabaseName("ix_users_is_archived");
+
+                    b.ToTable("users", "dental");
                 });
 
             modelBuilder.Entity("DentalLocal.Domain.Entities.Visit", b =>
@@ -1763,6 +2058,15 @@ namespace DentalLocal.Persistence.Migrations
                     b.Navigation("Procedure");
                 });
 
+            modelBuilder.Entity("DentalLocal.Domain.Entities.AuditLog", b =>
+                {
+                    b.HasOne("DentalLocal.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_audit_log_users_user_id");
+                });
+
             modelBuilder.Entity("DentalLocal.Domain.Entities.Debt", b =>
                 {
                     b.HasOne("DentalLocal.Domain.Entities.Patient", "Patient")
@@ -1877,6 +2181,27 @@ namespace DentalLocal.Persistence.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("DentalLocal.Domain.Entities.ProcedureMaterialNorm", b =>
+                {
+                    b.HasOne("DentalLocal.Domain.Entities.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_procedure_material_norms_material_material_id");
+
+                    b.HasOne("DentalLocal.Domain.Entities.Procedure", "Procedure")
+                        .WithMany()
+                        .HasForeignKey("ProcedureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_procedure_material_norms_procedures_procedure_id");
+
+                    b.Navigation("Material");
+
+                    b.Navigation("Procedure");
+                });
+
             modelBuilder.Entity("DentalLocal.Domain.Entities.Reminder", b =>
                 {
                     b.HasOne("DentalLocal.Domain.Entities.Patient", "Patient")
@@ -1927,6 +2252,12 @@ namespace DentalLocal.Persistence.Migrations
 
             modelBuilder.Entity("DentalLocal.Domain.Entities.ToothSurfaceHistory", b =>
                 {
+                    b.HasOne("DentalLocal.Domain.Entities.Procedure", "Procedure")
+                        .WithMany()
+                        .HasForeignKey("ProcedureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tooth_surface_history_procedures_procedure_id");
+
                     b.HasOne("DentalLocal.Domain.Entities.ToothState", "Tooth")
                         .WithMany()
                         .HasForeignKey("ToothId")
@@ -1934,13 +2265,23 @@ namespace DentalLocal.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_tooth_surface_history_tooth_states_tooth_id");
 
+                    b.HasOne("DentalLocal.Domain.Entities.TreatmentPlanItem", "TreatmentPlanItem")
+                        .WithMany()
+                        .HasForeignKey("TreatmentPlanItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tooth_surface_history_treatment_plan_items_treatment_plan_i");
+
                     b.HasOne("DentalLocal.Domain.Entities.Visit", null)
                         .WithMany()
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_tooth_surface_history_visits_visit_id");
 
+                    b.Navigation("Procedure");
+
                     b.Navigation("Tooth");
+
+                    b.Navigation("TreatmentPlanItem");
                 });
 
             modelBuilder.Entity("DentalLocal.Domain.Entities.TreatmentItem", b =>

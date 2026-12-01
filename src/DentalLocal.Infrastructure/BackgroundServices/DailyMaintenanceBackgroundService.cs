@@ -1,6 +1,5 @@
-using System.Diagnostics;
 using DentalLocal.Application.Common;
-using DentalLocal.Domain.Entities;
+using DentalLocal.Domain.Enums;
 using DentalLocal.Domain.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,14 +7,16 @@ using Microsoft.Extensions.Logging;
 
 namespace DentalLocal.Infrastructure.BackgroundServices;
 
+/// <summary>
+/// Расписание всех трёх задач (см. п. A3.4 плана аудита безопасности) читается из персистентной
+/// таблицы <c>maintenance_state</c> (<see cref="IMaintenanceStateRepository"/>), а не из полей
+/// процесса — раньше рестарт сервера обнулял таймеры и откладывал реальный автобэкап (сервис думал,
+/// что бэкапа ещё не было, хотя вчера он уже прошёл).
+/// </summary>
 public class DailyMaintenanceBackgroundService : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<DailyMaintenanceBackgroundService> _logger;
-
-    private DateTime _lastDailyBackupTime = DateTime.MinValue;
-    private DateTime _lastFileIntegrityCheckTime = DateTime.MinValue;
-    private DateTime _lastLowStockCheckTime = DateTime.MinValue;
 
     public DailyMaintenanceBackgroundService(
         IServiceProvider serviceProvider,
@@ -32,42 +33,46 @@ public class DailyMaintenanceBackgroundService : BackgroundService
         // Wait a few seconds on startup to let migrations run and ports bind
         await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
 
-        // Run startup check for backup
-        try
-        {
-            await RunStartupBackupCheckAsync(stoppingToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred during startup backup check.");
-        }
-
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var now = DateTime.UtcNow;
+                using var scope = _serviceProvider.CreateScope();
+                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+                var state = await unitOfWork.MaintenanceState.GetOrCreateAsync(stoppingToken);
+                var now = DateTimeOffset.UtcNow;
 
                 // 1. Daily auto backup (every 24 hours)
-                if (now - _lastDailyBackupTime >= TimeSpan.FromHours(24))
+                if (state.LastBackupAt is null || now - state.LastBackupAt >= TimeSpan.FromHours(24))
                 {
                     await RunDailyBackupAsync(stoppingToken);
-                    _lastDailyBackupTime = now;
+                    state.MarkBackup(now);
+                    await unitOfWork.SaveChangesAsync(stoppingToken);
                 }
 
                 // 2. File integrity check (every 12 hours)
-                if (now - _lastFileIntegrityCheckTime >= TimeSpan.FromHours(12))
+                if (state.LastIntegrityCheckAt is null || now - state.LastIntegrityCheckAt >= TimeSpan.FromHours(12))
                 {
                     await RunFileIntegrityCheckAsync(stoppingToken);
                     RunOrphanTempFileCleanup();
-                    _lastFileIntegrityCheckTime = now;
+                    state.MarkIntegrityCheck(now);
+                    await unitOfWork.SaveChangesAsync(stoppingToken);
                 }
 
                 // 3. Low stock check (every hour)
-                if (now - _lastLowStockCheckTime >= TimeSpan.FromHours(1))
+                if (state.LastLowStockCheckAt is null || now - state.LastLowStockCheckAt >= TimeSpan.FromHours(1))
                 {
                     await RunLowStockCheckAsync(stoppingToken);
-                    _lastLowStockCheckTime = now;
+                    state.MarkLowStockCheck(now);
+                    await unitOfWork.SaveChangesAsync(stoppingToken);
+                }
+
+                // 4. Еженедельный test-restore автобэкапа (см. п. A3.2 плана аудита безопасности)
+                if (state.LastBackupTestRestoreAt is null || now - state.LastBackupTestRestoreAt >= TimeSpan.FromDays(7))
+                {
+                    await RunBackupTestRestoreAsync(stoppingToken);
+                    state.MarkBackupTestRestore(now);
+                    await unitOfWork.SaveChangesAsync(stoppingToken);
                 }
             }
             catch (Exception ex)
@@ -82,46 +87,30 @@ public class DailyMaintenanceBackgroundService : BackgroundService
         _logger.LogInformation("Daily Maintenance Background Service is stopping.");
     }
 
-    private async Task RunStartupBackupCheckAsync(CancellationToken cancellationToken)
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        var backupService = scope.ServiceProvider.GetRequiredService<IBackupService>();
-
-        _logger.LogInformation("Performing startup backup check...");
-        var latestBackup = await unitOfWork.BackupRecords.GetLatestAsync(cancellationToken);
-
-        if (latestBackup == null || DateTimeOffset.UtcNow - latestBackup.CreatedAt >= TimeSpan.FromHours(24))
-        {
-            _logger.LogInformation("No recent backups found (or last backup is older than 24 hours). Starting silent background auto-backup...");
-            try
-            {
-                await backupService.CreateBackupAsync(string.Empty, "Silent auto-backup on startup", cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to run startup auto-backup.");
-            }
-        }
-        else
-        {
-            _logger.LogInformation("Database has a recent backup created at {Date}. Skipping startup backup.", latestBackup.CreatedAt);
-        }
-    }
-
     private async Task RunDailyBackupAsync(CancellationToken cancellationToken)
     {
         using var scope = _serviceProvider.CreateScope();
         var backupService = scope.ServiceProvider.GetRequiredService<IBackupService>();
+        var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
 
         _logger.LogInformation("Starting scheduled daily automatic backup...");
         try
         {
-            await backupService.CreateBackupAsync(string.Empty, "Scheduled daily auto-backup", cancellationToken);
+            await backupService.CreateBackupAsync(string.Empty, BackupTrigger.DailyAuto, "Scheduled daily auto-backup", cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to run scheduled daily backup.");
+
+            // Фон должен быть виден персоналу, а не только в серверном логе (см. п. A3.5 плана
+            // аудита безопасности) — упавший автобэкап это ровно тот случай, когда молчание в логе
+            // означает, что клиника недели проживёт без единого свежего бэкапа и не узнает об этом.
+            await notifications.NotifyAsync(
+                NotificationType.BackupStatus,
+                NotificationSeverity.Critical,
+                "Notif_BackupFailed",
+                [ex.Message],
+                cancellationToken: cancellationToken);
         }
     }
 
@@ -129,7 +118,8 @@ public class DailyMaintenanceBackgroundService : BackgroundService
     {
         using var scope = _serviceProvider.CreateScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        
+        var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
         _logger.LogInformation("Starting scheduled patient files integrity check...");
 
         // Resolve absolute root path
@@ -175,6 +165,13 @@ public class DailyMaintenanceBackgroundService : BackgroundService
             else
             {
                 _logger.LogWarning("Patient files integrity check completed with errors. Missing files: {Missing}, Mismatching sizes: {Mismatches}.", missingCount, sizeMismatchCount);
+
+                await notifications.NotifyAsync(
+                    NotificationType.FileIntegrityIssue,
+                    NotificationSeverity.Critical,
+                    "Notif_FileIntegrityIssue",
+                    [missingCount.ToString(), sizeMismatchCount.ToString()],
+                    cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
@@ -227,10 +224,36 @@ public class DailyMaintenanceBackgroundService : BackgroundService
         }
     }
 
+    private async Task RunBackupTestRestoreAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var backupService = scope.ServiceProvider.GetRequiredService<IBackupService>();
+        var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
+        _logger.LogInformation("Starting weekly backup test-restore...");
+        try
+        {
+            var succeeded = await backupService.TestRestoreLatestAutoBackupAsync(cancellationToken);
+            if (!succeeded)
+            {
+                await notifications.NotifyAsync(
+                    NotificationType.BackupStatus,
+                    NotificationSeverity.Critical,
+                    "Notif_BackupTestRestoreFailed",
+                    cancellationToken: cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to run weekly backup test-restore.");
+        }
+    }
+
     private async Task RunLowStockCheckAsync(CancellationToken cancellationToken)
     {
         using var scope = _serviceProvider.CreateScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
 
         _logger.LogInformation("Starting scheduled low stock check...");
         try
@@ -242,6 +265,15 @@ public class DailyMaintenanceBackgroundService : BackgroundService
                 foreach (var material in lowStockMaterials)
                 {
                     _logger.LogWarning("- {Name}: Current Stock: {Quantity} {Unit}, Min Threshold: {Min}", material.Name, material.QuantityInStock, material.Unit, material.MinStockThreshold);
+
+                    await notifications.NotifyAsync(
+                        NotificationType.LowStock,
+                        NotificationSeverity.Warning,
+                        "Notif_LowStock",
+                        [material.Name, material.QuantityInStock.ToString("0.###"), material.Unit],
+                        relatedEntityType: "Material",
+                        relatedEntityId: material.Id,
+                        cancellationToken: cancellationToken);
                 }
             }
             else

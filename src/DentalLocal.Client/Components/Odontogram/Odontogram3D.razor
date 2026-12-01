@@ -25,6 +25,14 @@
     [Parameter] public Action<IReadOnlyList<int>>? OnSelectionChanged { get; set; }
     [Parameter] public IReadOnlyCollection<int>? SelectedTeeth { get; set; }
 
+    /// <summary>Зубы с незавершёнными позициями плана лечения — подсвечиваются отдельным оттенком
+    /// (план vs факт, ADR 010 доработка №4). Пусто/не задано — режим "факт" (план не показывается).</summary>
+    [Parameter] public IReadOnlyCollection<int>? PlannedTeeth { get; set; }
+
+    /// <summary>Вызывается при недоступности WebGL/ошибке загрузки модели — сигнал контейнеру
+    /// переключиться на 2D SVG-фолбэк вместо статичного предупреждения (см. ADR 010, доработка №3).</summary>
+    [Parameter] public EventCallback OnUnavailable { get; set; }
+
     private readonly string _canvasId = $"odontogram3d-{Guid.NewGuid():N}";
     private DotNetObjectReference<Odontogram3D>? _selfRef;
     private bool _initialized;
@@ -55,11 +63,17 @@
 
         await ApplyStatusesAsync();
         await ApplySelectionAsync();
+        await ApplyPlannedAsync();
     }
 
     private async Task ApplySelectionAsync()
     {
         await JS.InvokeVoidAsync("dentalOdontogram3d.setSelection", _canvasId, SelectedTeeth ?? []);
+    }
+
+    private async Task ApplyPlannedAsync()
+    {
+        await JS.InvokeVoidAsync("dentalOdontogram3d.setPlanned", _canvasId, PlannedTeeth ?? []);
     }
 
     private async Task ApplyStatusesAsync()
@@ -86,14 +100,17 @@
     {
         await ApplyStatusesAsync();
         await ApplySelectionAsync();
+        await ApplyPlannedAsync();
     }
 
     [JSInvokable]
-    public void OnError(string message)
+    public async Task OnError(string message)
     {
-        // §3: деградация без ошибки на весь экран — компактное предупреждение вместо канвы.
+        // §3: деградация без ошибки на весь экран — переключаем контейнер на 2D SVG-фолбэк.
         _error = "3D-режим недоступен: " + message;
         StateHasChanged();
+        if (OnUnavailable.HasDelegate)
+            await OnUnavailable.InvokeAsync();
     }
 
     public async ValueTask DisposeAsync()

@@ -24,12 +24,31 @@
             <MudTimeline TimelinePosition="TimelinePosition.Start">
                 @foreach (var entry in _entries)
                 {
-                    <MudTimelineItem Color="Color.Primary" Size="Size.Small">
-                        <MudText Typo="Typo.body2">
-                            <b>@entry.ChangedAt.LocalDateTime.ToString("dd.MM.yyyy HH:mm")</b>
-                            @(entry.SurfaceCode is null ? " — весь зуб" : $" — поверхность {GetSurfaceName(entry.SurfaceCode)}")
-                            → @GetStateName(entry.Status)
-                        </MudText>
+                    <MudTimelineItem Color="@(entry.IsDeleted ? Color.Default : Color.Primary)" Size="Size.Small">
+                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start">
+                            <MudText Typo="Typo.body2" Class="@(entry.IsDeleted ? "text-decoration-line-through text-disabled" : "")">
+                                <b>@entry.ChangedAt.LocalDateTime.ToString("dd.MM.yyyy HH:mm")</b>
+                                @(entry.SurfaceCode is null ? " — весь зуб" : $" — поверхность {GetSurfaceName(entry.SurfaceCode)}")
+                                → @GetStateName(entry.Status)
+                            </MudText>
+                            @if (entry.RecordId.HasValue)
+                            {
+                                @if (entry.IsDeleted)
+                                {
+                                    <MudIconButton Icon="@LucideIcons.Undo2" Size="Size.Small" Title="Восстановить запись"
+                                                   OnClick="() => RestoreAsync(entry.RecordId.Value)" />
+                                }
+                                else
+                                {
+                                    <MudIconButton Icon="@LucideIcons.Trash2" Size="Size.Small" Title="Отменить запись (soft delete)"
+                                                   OnClick="() => DeleteAsync(entry.RecordId.Value)" />
+                                }
+                            }
+                        </MudStack>
+                        @if (!string.IsNullOrWhiteSpace(entry.ProcedureName))
+                        {
+                            <MudText Typo="Typo.caption">Процедура: @entry.ProcedureName</MudText>
+                        }
                         @if (!string.IsNullOrWhiteSpace(entry.Diagnosis))
                         {
                             <MudText Typo="Typo.caption">Диагноз: @entry.Diagnosis</MudText>
@@ -44,6 +63,10 @@
                         @if (!string.IsNullOrWhiteSpace(entry.Comment))
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@entry.Comment</MudText>
+                        }
+                        @if (entry.IsDeleted)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">Запись отменена</MudText>
                         }
                     </MudTimelineItem>
                 }
@@ -60,7 +83,9 @@
     private List<ToothTimelineEntryDto> _entries = [];
     private bool _loading = true;
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
     {
         _loading = true;
         try
@@ -75,6 +100,34 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid recordId)
+    {
+        try
+        {
+            await Api.DeleteToothSurfaceRecordAsync(recordId);
+            Snackbar.Add("Запись отменена.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task RestoreAsync(Guid recordId)
+    {
+        try
+        {
+            await Api.RestoreToothSurfaceRecordAsync(recordId);
+            Snackbar.Add("Запись восстановлена.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
         }
     }
 

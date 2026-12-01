@@ -54,7 +54,13 @@ public sealed class GetTopProceduresQueryHandler(IDashboardService dashboardServ
 
 /// <summary>Статистика загрузки врача за период: heatmap по часам/дням, средняя длительность визита
 /// по типам процедур, % отменённых визитов, % простоя относительно рабочего графика (раздел 17.8 ТЗ).</summary>
-public sealed record GetDoctorWorkloadStatsQuery(DateOnly? From, DateOnly? To) : IQuery<DoctorWorkloadStatsDto>;
+// Admin+Doctor (см. п. A2.5 плана аудита безопасности) — ресепшн финансовую/загрузочную аналитику
+// не видит. Фильтрация «врач видит только свою» — на уровне хендлера, отдельно от этого gate'а
+// (см. PermissionPolicy).
+public sealed record GetDoctorWorkloadStatsQuery(DateOnly? From, DateOnly? To) : IQuery<DoctorWorkloadStatsDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ViewFinancialAnalytics;
+}
 
 public sealed class GetDoctorWorkloadStatsQueryHandler(IUnitOfWork unitOfWork)
     : IRequestHandler<GetDoctorWorkloadStatsQuery, Result<DoctorWorkloadStatsDto>>
@@ -107,7 +113,11 @@ public sealed class GetDoctorWorkloadStatsQueryHandler(IUnitOfWork unitOfWork)
 // ---------------------------------------------------------------------------
 
 /// <summary>Себестоимость и реальная прибыль за период с учётом списанных материалов (раздел 17.13 ТЗ).</summary>
-public sealed record GetProfitStatsQuery(DateOnly? From, DateOnly? To) : IQuery<ProfitStatsDto>;
+// Admin+Doctor (см. п. A2.5 плана аудита безопасности).
+public sealed record GetProfitStatsQuery(DateOnly? From, DateOnly? To) : IQuery<ProfitStatsDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ViewFinancialAnalytics;
+}
 
 public sealed class GetProfitStatsQueryHandler(IUnitOfWork unitOfWork)
     : IRequestHandler<GetProfitStatsQuery, Result<ProfitStatsDto>>

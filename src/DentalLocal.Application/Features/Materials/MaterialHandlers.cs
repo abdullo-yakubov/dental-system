@@ -79,12 +79,18 @@ public sealed class GetVisitMaterialUsagesQueryHandler(IUnitOfWork unitOfWork, I
 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
+// Admin-only (см. п. A2.5 плана аудита безопасности: «Прайс, материалы: редактирование»). Учёт
+// поступления/списания остатков (AdjustMaterialStockCommand) под этот gate не подпадает — это
+// оперативный складской учёт, а не редактирование каталога/цен.
 public sealed record CreateMaterialCommand(
     string Name,
     string Unit,
     decimal QuantityInStock,
     decimal MinStockThreshold,
-    decimal PricePerUnit) : ICommand<MaterialDto>;
+    decimal PricePerUnit) : ICommand<MaterialDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManagePricingAndMaterials;
+}
 
 public sealed class CreateMaterialCommandValidator : AbstractValidator<CreateMaterialCommand>
 {
@@ -130,12 +136,16 @@ public sealed class CreateMaterialCommandHandler(IUnitOfWork unitOfWork, IMapper
 
 // ---------------------------------------------------------------------------
 
+// Admin-only (см. п. A2.5 плана аудита безопасности).
 public sealed record UpdateMaterialCommand(
     Guid Id,
     string Name,
     string Unit,
     decimal MinStockThreshold,
-    decimal PricePerUnit) : ICommand<MaterialDto>;
+    decimal PricePerUnit) : ICommand<MaterialDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManagePricingAndMaterials;
+}
 
 public sealed class UpdateMaterialCommandValidator : AbstractValidator<UpdateMaterialCommand>
 {

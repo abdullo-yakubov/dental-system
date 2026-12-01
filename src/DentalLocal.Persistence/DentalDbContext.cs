@@ -1,11 +1,15 @@
 using System.Reflection;
+using DentalLocal.Application.Common;
 using DentalLocal.Domain.Entities;
 using DentalLocal.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace DentalLocal.Persistence;
 
-public class DentalDbContext(DbContextOptions<DentalDbContext> options) : DbContext(options)
+// === AGENT A ===
+// ICurrentUser — необязательный (design-time DbContextFactory для `dotnet ef migrations` и часть
+// юнит-тестов создают контекст без HTTP-конвейера, см. п. A2.6 плана аудита безопасности).
+public class DentalDbContext(DbContextOptions<DentalDbContext> options, ICurrentUser? currentUser = null) : DbContext(options)
 {
     public const string Schema = "dental";
 
@@ -37,6 +41,13 @@ public class DentalDbContext(DbContextOptions<DentalDbContext> options) : DbCont
     public DbSet<DoctorSchedule> DoctorSchedules => Set<DoctorSchedule>();
     public DbSet<ClinicSchedule> ClinicSchedules => Set<ClinicSchedule>();
     public DbSet<PatientDebtView> PatientDebts => Set<PatientDebtView>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<ProcedureMaterialNorm> ProcedureMaterialNorms => Set<ProcedureMaterialNorm>();
+    public DbSet<CashShift> CashShifts => Set<CashShift>();
+
+    // === AGENT A ===
+    public DbSet<User> Users => Set<User>();
+    public DbSet<MaintenanceState> MaintenanceStates => Set<MaintenanceState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +72,16 @@ public class DentalDbContext(DbContextOptions<DentalDbContext> options) : DbCont
             if (entry.State == EntityState.Deleted)
                 throw new InvalidOperationException(
                     $"Физическое удаление сущности «{entry.Entity.GetType().Name}» запрещено доменными правилами (см. п. O-6, 9.4, 9.6 ТЗ).");
+        }
+
+        // === AGENT A ===
+        // Персонализированный аудит (см. п. A2.6 плана аудита безопасности) — централизованно, а не
+        // в каждом отдельном обработчике: AuditLog.Create() не принимает UserId, чтобы ~20 разбросанных
+        // по фичам мест не пришлось трогать по одному.
+        foreach (var entry in ChangeTracker.Entries<AuditLog>())
+        {
+            if (entry.State == EntityState.Added)
+                entry.Entity.SetUserIdIfMissing(currentUser?.UserId);
         }
 
         return await base.SaveChangesAsync(cancellationToken);

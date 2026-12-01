@@ -21,7 +21,16 @@ public sealed class ApiAuthenticationStateProvider : AuthenticationStateProvider
         if (!_authState.IsAuthenticated)
             return new AuthenticationState(Anonymous);
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "doctor")], authenticationType: "ApiToken");
+        // Claims строятся из реальной идентичности токена (см. п. A2.3 плана аудита безопасности),
+        // а не захардкоженного "doctor" — до выбора сотрудника (станционный токен) заявок кроме факта
+        // аутентификации нет, ClaimTypes.Role появляется только после SelectUserCommand.
+        var claims = new List<Claim>();
+        if (_authState.UserFullName is { } fullName)
+            claims.Add(new Claim(ClaimTypes.Name, fullName));
+        if (_authState.UserRole is { } role)
+            claims.Add(new Claim(ClaimTypes.Role, role.ToString()));
+
+        var identity = new ClaimsIdentity(claims, authenticationType: "ApiToken");
         return new AuthenticationState(new ClaimsPrincipal(identity));
     }
 }

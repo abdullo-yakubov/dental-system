@@ -1,0 +1,40 @@
+@inject IJSRuntime JsRuntime
+@inject IDialogService DialogService
+@implements IAsyncDisposable
+
+@* Невидимый компонент — регистрирует горячую клавишу Ctrl+K/Cmd+K и открывает GlobalSearchDialog
+   (см. Agent C, C2.3). Монтируется один раз в MainLayout. *@
+
+@code {
+    private DotNetObjectReference<GlobalSearchLauncher>? _ref;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ref = DotNetObjectReference.Create(this);
+        await JsRuntime.InvokeVoidAsync("dentalGlobalSearch.start", _ref);
+    }
+
+    [JSInvokable]
+    public async Task OnGlobalSearchShortcut()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<GlobalSearchDialog>(string.Empty, options);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ref is not null)
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("dentalGlobalSearch.stop");
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit уже закрыт — интероп недоступен, ничего страшного.
+            }
+
+            _ref.Dispose();
+        }
+    }
+}

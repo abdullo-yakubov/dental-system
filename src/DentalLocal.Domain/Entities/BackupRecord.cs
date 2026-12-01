@@ -12,6 +12,13 @@ public class BackupRecord : Entity, IImmutableRecord
     public bool IsValid { get; private set; }
     public string? Note { get; private set; }
 
+    // === AGENT A ===
+    /// <summary>Результат еженедельного восстановления во временную БД (см. п. A3.2 плана аудита
+    /// безопасности: «бэкап, который ни разу не восстанавливали, бэкапом не считается»). null — тест
+    /// ещё не проводился для этого файла.</summary>
+    public bool? TestRestoreSucceeded { get; private set; }
+    public DateTimeOffset? LastTestRestoreAt { get; private set; }
+
     private BackupRecord()
     {
     }
@@ -36,6 +43,14 @@ public class BackupRecord : Entity, IImmutableRecord
     {
         IsValid = isValid;
         Note = note;
+        Touch();
+    }
+
+    // === AGENT A ===
+    public void MarkTestRestore(bool succeeded, DateTimeOffset at)
+    {
+        TestRestoreSucceeded = succeeded;
+        LastTestRestoreAt = at;
         Touch();
     }
 }

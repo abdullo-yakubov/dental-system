@@ -10,7 +10,7 @@
                     </AuthorizeRouteView>
                 </ChildContent>
                 <ErrorContent Context="exception">
-                    <Components.Shared.AppErrorPage Exception="exception" />
+                    <AppErrorPage Exception="exception" />
                 </ErrorContent>
             </ErrorBoundary>
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />

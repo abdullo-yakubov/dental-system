@@ -19,4 +19,10 @@ public class PaymentRepository(DentalDbContext context) : RepositoryBase<Payment
             .Where(p => p.VisitId == visitId)
             .OrderByDescending(p => p.PaidAt)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Payment>> GetByDateRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default) =>
+        await Set.AsNoTracking()
+            .Where(p => p.PaidAt >= from && p.PaidAt <= to)
+            .OrderBy(p => p.PaidAt)
+            .ToListAsync(cancellationToken);
 }

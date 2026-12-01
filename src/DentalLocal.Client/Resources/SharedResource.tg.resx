@@ -234,4 +234,38 @@
   <data name="Settings_TriggerBeforeUpdate" xml:space="preserve"><value>Пеш аз навсозӣ</value></data>
   <data name="Settings_TriggerManual" xml:space="preserve"><value>Дастӣ</value></data>
   <data name="Settings_TriggerBeforeRestore" xml:space="preserve"><value>Пеш аз барқароркунӣ</value></data>
+  <data name="Auth_ForceChangeTitle" xml:space="preserve"><value>Иваз кардани рамзи воридшавӣ ҳатмист</value></data>
+  <data name="Auth_ForceChangeSubtitle" xml:space="preserve"><value>Шумо бо рамзи пешфарз ворид шудед. Пеш аз идома додан рамзи нав таъин кунед (на камтар аз {0} аломат, бе комбинатсияҳои содда).</value></data>
+  <data name="Common_Saving" xml:space="preserve"><value>Дар ҳоли нигоҳ доштан...</value></data>
+  <data name="Notif_Title" xml:space="preserve"><value>Огоҳиномаҳо</value></data>
+  <data name="Notif_Empty" xml:space="preserve"><value>Огоҳиномаи нав нест</value></data>
+  <data name="Notif_MarkAllRead" xml:space="preserve"><value>Ҳамаро хондашуда қайд кардан</value></data>
+  <data name="Notif_BackupStatus" xml:space="preserve"><value>Ҳолати нусхабардории эҳтиётӣ: {0}</value></data>
+  <data name="Notif_LabOrderOverdue" xml:space="preserve"><value>Супориши лаборатория дер шудааст: {0}</value></data>
+  <data name="Notif_ReminderOverdue" xml:space="preserve"><value>Хотиррасонӣ дер шудааст: {0}</value></data>
+  <data name="Notif_PatientBirthday" xml:space="preserve"><value>Зодрӯзи бемор: {0}</value></data>
+  <data name="Notif_MaterialExpiring" xml:space="preserve"><value>Мӯҳлати истифодаи маводи «{0}» ба итмом мерасад: {1}</value></data>
+  <data name="Notif_WaitingListCandidate" xml:space="preserve"><value>Вақт озод шуд — номзадҳо аз рӯйхати интизорӣ мавҷуданд: {0}</value></data>
+  <data name="Auth_SelectUserTitle" xml:space="preserve"><value>Кормандро интихоб кунед</value></data>
+  <data name="Auth_SelectUserSubtitle" xml:space="preserve"><value>Плиткаи худро пахш кунед ва рамзи шахсии воридшавиро ворид кунед</value></data>
+  <data name="Auth_SelectUserConfirm" xml:space="preserve"><value>Идома</value></data>
+  <data name="Dashboard_OverdueReminders" xml:space="preserve"><value>Хотиррасониҳои дершуда</value></data>
+  <data name="Dashboard_OverdueRemindersHint" xml:space="preserve"><value>Диққат талаб мекунад</value></data>
+  <data name="Patients_AllergyWarning" xml:space="preserve"><value>ДИҚҚАТ: бемор аллергия дорад: {0}</value></data>
+  <data name="Search_Placeholder" xml:space="preserve"><value>Ҷустуҷӯи бемор аз рӯи ном ё телефон... (Ctrl+K)</value></data>
+  <data name="Search_Hint" xml:space="preserve"><value>Номи беморро ё рақами телефонро нависед</value></data>
+  <data name="Search_NoResults" xml:space="preserve"><value>Ҳеҷ чиз ёфт нашуд</value></data>
+  <data name="Nav_Today" xml:space="preserve"><value>Имрӯз</value></data>
+  <data name="Page_Today_Title" xml:space="preserve"><value>Имрӯз</value></data>
+  <data name="Today_Empty" xml:space="preserve"><value>Барои имрӯз ташрифе банақша гирифта нашудааст</value></data>
+  <data name="Today_Debt" xml:space="preserve"><value>Қарз</value></data>
+  <data name="Today_MarkArrived" xml:space="preserve"><value>Омад</value></data>
+  <data name="Today_StatusPlanned" xml:space="preserve"><value>Банақшагирифташуда</value></data>
+  <data name="Today_StatusArrived" xml:space="preserve"><value>Омад</value></data>
+  <data name="Today_StatusCompleted" xml:space="preserve"><value>Анҷомёфта</value></data>
+  <data name="Today_StatusCancelled" xml:space="preserve"><value>Бекоршуда</value></data>
+  <data name="Common_Call" xml:space="preserve"><value>Занг задан</value></data>
+  <data name="Notif_BackupFailed" xml:space="preserve"><value>Захираи нусхаи эҳтиётии брнокунишуда муяссар нашуд: {0}</value></data>
+  <data name="Notif_FileIntegrityIssue" xml:space="preserve"><value>Санҷиши пуррагии файлҳои беморон: {0} нест, {1} андозаи номувофиқ</value></data>
+  <data name="Notif_LowStock" xml:space="preserve"><value>Мавод «{0}» рӯ ба итмом аст: {1} {2} монд</value></data>
 </root>

@@ -44,6 +44,13 @@ public static class DependencyInjection
         services.AddScoped<IWarrantyRepository, WarrantyRepository>();
         services.AddScoped<IDoctorScheduleRepository, DoctorScheduleRepository>();
         services.AddScoped<IClinicScheduleRepository, ClinicScheduleRepository>();
+        // === AGENT C ===
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IProcedureMaterialNormRepository, ProcedureMaterialNormRepository>();
+        services.AddScoped<ICashShiftRepository, CashShiftRepository>();
+        // === AGENT A ===
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IMaintenanceStateRepository, MaintenanceStateRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<DentalLocal.Application.Interfaces.IDashboardService, Services.DashboardService>();
         services.AddScoped<DentalLocal.Application.Common.IDatabaseMigrator, Services.DatabaseMigrator>();

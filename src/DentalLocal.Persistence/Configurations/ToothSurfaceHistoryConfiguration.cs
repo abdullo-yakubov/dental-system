@@ -19,6 +19,7 @@ public class ToothSurfaceHistoryConfiguration : IEntityTypeConfiguration<ToothSu
         builder.Property(t => t.Icd11Code).HasMaxLength(20);
         builder.Property(t => t.ChangedAt).IsRequired();
         builder.Property(t => t.DoctorComment).HasColumnType("text");
+        builder.Property(t => t.IsDeleted).IsRequired().HasDefaultValue(false);
 
         builder.HasOne(t => t.Tooth)
             .WithMany()
@@ -31,8 +32,21 @@ public class ToothSurfaceHistoryConfiguration : IEntityTypeConfiguration<ToothSu
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired(false);
 
+        builder.HasOne(t => t.Procedure)
+            .WithMany()
+            .HasForeignKey(t => t.ProcedureId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
+
+        builder.HasOne(t => t.TreatmentPlanItem)
+            .WithMany()
+            .HasForeignKey(t => t.TreatmentPlanItemId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
+
         builder.HasIndex(t => new { t.ToothId, t.SurfaceCode });
         builder.HasIndex(t => t.ChangedAt);
+        builder.HasIndex(t => t.ProcedureId);
 
         builder.UseXminAsConcurrencyToken(t => t.Version);
     }

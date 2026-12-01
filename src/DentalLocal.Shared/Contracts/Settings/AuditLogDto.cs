@@ -6,4 +6,7 @@ public sealed record AuditLogDto(
     string Action,
     string? Entity,
     Guid? EntityId,
-    string? DetailsJson);
+    string? DetailsJson,
+    // === AGENT A ===
+    Guid? UserId,
+    string? UserFullName);

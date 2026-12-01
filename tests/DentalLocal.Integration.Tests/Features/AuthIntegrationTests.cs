@@ -31,4 +31,31 @@ public class AuthIntegrationTests(DatabaseFixture fixture)
         Assert.True(result.IsFailure);
         Assert.Equal("Auth.InvalidCode", result.Error.Code);
     }
+
+    [Fact]
+    public async Task ChangeAccessCode_SynchronizesEmployeePinWhenItSharedTheOldClinicPin()
+    {
+        using var scope = fixture.CreateScope();
+        var mediator = fixture.CreateMediator(scope);
+        const string newPin = "246810";
+
+        try
+        {
+            var changeResult = await mediator.Send(
+                new ChangeAccessCodeCommand(DentalConstants.DefaultAccessCode, newPin));
+
+            Assert.True(changeResult.IsSuccess);
+
+            var users = await mediator.Send(new GetActiveUsersQuery());
+            Assert.True(users.IsSuccess);
+            Assert.NotEmpty(users.Value);
+
+            var selected = await mediator.Send(new SelectUserCommand(users.Value[0].Id, newPin));
+            Assert.True(selected.IsSuccess);
+        }
+        finally
+        {
+            await mediator.Send(new ChangeAccessCodeCommand(newPin, DentalConstants.DefaultAccessCode));
+        }
+    }
 }

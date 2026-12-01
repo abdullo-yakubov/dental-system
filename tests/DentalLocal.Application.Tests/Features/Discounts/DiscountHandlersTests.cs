@@ -18,7 +18,7 @@ public class ApplyDiscountCommandHandlerTests
         var patient = CreatePatient();
         uow.PatientsData.Add(patient);
 
-        var handler = new ApplyDiscountCommandHandler(uow);
+        var handler = new ApplyDiscountCommandHandler(uow, new FakeCurrentUser());
         var command = new ApplyDiscountCommand(patient.Id, null, "Patient", 0m, 0m, null);
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -34,7 +34,7 @@ public class ApplyDiscountCommandHandlerTests
         var patient = CreatePatient();
         uow.PatientsData.Add(patient);
 
-        var handler = new ApplyDiscountCommandHandler(uow);
+        var handler = new ApplyDiscountCommandHandler(uow, new FakeCurrentUser());
         var command = new ApplyDiscountCommand(patient.Id, null, "Visit", 0m, 15m, "постоянный клиент");
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -49,7 +49,7 @@ public class ApplyDiscountCommandHandlerTests
     public async Task Handle_PatientNotFound_ReturnsNotFoundAndDoesNotRecordDiscount()
     {
         var uow = new FakeUnitOfWork();
-        var handler = new ApplyDiscountCommandHandler(uow);
+        var handler = new ApplyDiscountCommandHandler(uow, new FakeCurrentUser());
         var command = new ApplyDiscountCommand(Guid.NewGuid(), null, "Patient", 0m, 10m, "скидка");
 
         var result = await handler.Handle(command, CancellationToken.None);

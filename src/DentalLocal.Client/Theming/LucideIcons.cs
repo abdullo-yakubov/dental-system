@@ -37,6 +37,8 @@ public static class LucideIcons
     // stroke="none" на точках обязателен: без него они наследуют stroke-width="2" от общей обёртки
     // (см. Wrap) поверх заливки — точки превращаются в жирные "кляксы" с лишним контуром, из-за чего
     // иконка визуально толще/"грязнее" остальных чисто контурных иконок в этом наборе.
+    // Bell (колокольчик) — центр уведомлений в шапке (см. Agent C, C1.2).
+    public static readonly string Bell = I("<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/>");
     public static readonly string Palette = I("<circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M12 2a10 10 0 1 0 0 20c1 0 2-.5 2-2 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.3 0-1 .8-1.8 1.8-1.8H17a3 3 0 0 0 3-3c0-5.5-4-9.5-8-10.5\"/>");
     public static readonly string Logout = I("<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>");
     public static readonly string Clock = I("<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>");
@@ -66,6 +68,7 @@ public static class LucideIcons
 
     // ── Расширенный набор: остальные разделы приложения (карточки пациента, настройки, диалоги) ──
     public static readonly string ArrowLeft = I("<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>");
+    public static readonly string ArrowRight = I("<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>");
     public static readonly string Paperclip = I("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>");
     public static readonly string Backspace = I("<path d=\"M20 5H9l-7 7 7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z\"/><path d=\"m12 9 6 6\"/><path d=\"m18 9-6 6\"/>");
     public static readonly string CloudUpload = I("<path d=\"M12 13v8\"/><path d=\"m8 17 4-4 4 4\"/><path d=\"M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3\"/>");

@@ -81,6 +81,22 @@ else
                 </MudStack>
             </div>
         </MudItem>
+
+        @if (_overdueReminderCount > 0)
+        {
+            <MudItem xs="12" sm="6" md="3">
+                <div class="glass-card hover-card pa-4" style="cursor:pointer;" @onclick="@(() => Navigation.NavigateTo("/patients"))">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                        <div>
+                            <MudText Typo="Typo.subtitle2" Class="text-secondary">@Loc["Dashboard_OverdueReminders"]</MudText>
+                            <MudText Typo="Typo.h4" Class="font-weight-bold text-danger">@_overdueReminderCount</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Error">@Loc["Dashboard_OverdueRemindersHint"]</MudText>
+                        </div>
+                        <MudIcon Icon="@LucideIcons.Bell" Color="Color.Error" Style="font-size: 3rem; opacity: 0.2;" aria-hidden="true" />
+                    </MudStack>
+                </div>
+            </MudItem>
+        }
     </MudGrid>
 
     <MudGrid>
@@ -250,6 +266,7 @@ else
 @code {
     private bool _loading = true;
     private DashboardSummaryDto? _summary;
+    private int _overdueReminderCount;
     private List<IncomeChartPointDto> _chartPoints = [];
     private List<ProcedureTopDto> _topProcedures = [];
     private List<VisitListItemDto> _upcomingVisits = [];
@@ -363,8 +380,9 @@ else
             var visitTask = Api.GetUpcomingVisitsAsync(7);
             var settingsTask = Api.GetSettingsAsync();
             var workloadTask = Api.GetDoctorWorkloadStatsAsync();
+            var overdueRemindersTask = Api.GetOverdueReminderCountAsync();
 
-            await Task.WhenAll(summaryTask, chartTask, procTask, visitTask, settingsTask, workloadTask);
+            await Task.WhenAll(summaryTask, chartTask, procTask, visitTask, settingsTask, workloadTask, overdueRemindersTask);
 
             _summary = await summaryTask;
             _chartPoints = (await chartTask).ToList();
@@ -372,6 +390,7 @@ else
             _upcomingVisits = (await visitTask).ToList();
             _greeting = BuildGreeting((await settingsTask).DoctorName);
             _workload = await workloadTask;
+            _overdueReminderCount = await overdueRemindersTask;
 
             // Prepare Bar Chart
             if (_chartPoints.Count > 0)

@@ -1,0 +1,93 @@
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+
+@* Глобальный поиск Ctrl+K (см. Agent C, C2.3) — пациент по имени/телефону, открывает карточку пациента.
+   DialogShell не подходит (нет формы/сохранения — это навигационный инструмент), поэтому свой каркас. *@
+
+<MudDialog>
+    <TitleContent>
+        <MudTextField T="string" @bind-Value="_query" @bind-Value:after="SearchAsync" Immediate="true" DebounceInterval="250"
+                      Placeholder="@L["Search_Placeholder"]" Adornment="Adornment.Start" AdornmentIcon="@LucideIcons.Search"
+                      AutoFocus="true" Variant="Variant.Outlined" FullWidth="true" />
+    </TitleContent>
+    <DialogContent>
+        <MudStack Style="min-height: 120px; max-height: 400px; overflow-y: auto;">
+            @if (_isSearching)
+            {
+                <MudProgressCircular Indeterminate="true" Class="mx-auto my-4" />
+            }
+            else if (string.IsNullOrWhiteSpace(_query))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@L["Search_Hint"]</MudText>
+            }
+            else if (_results.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">@L["Search_NoResults"]</MudText>
+            }
+            else
+            {
+                @foreach (var patient in _results)
+                {
+                    <MudPaper Class="pa-3 mb-1 hover-card" Style="cursor:pointer;" Elevation="0" @onclick="@(() => OpenPatient(patient.Id))">
+                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.body1" Class="font-weight-bold">@patient.FullName</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@patient.Phone · @patient.CardNumberDisplay</MudText>
+                            </MudStack>
+                            <MudIcon Icon="@LucideIcons.ArrowRight" Size="Size.Small" Color="Color.Secondary" />
+                        </MudStack>
+                    </MudPaper>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    private string _query = string.Empty;
+    private bool _isSearching;
+    private List<PatientListItemDto> _results = [];
+    private CancellationTokenSource? _searchCts;
+
+    private async Task SearchAsync()
+    {
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+        var ct = _searchCts.Token;
+
+        if (string.IsNullOrWhiteSpace(_query))
+        {
+            _results = [];
+            return;
+        }
+
+        _isSearching = true;
+        try
+        {
+            var result = await Api.SearchPatientsAsync(_query, false, 1, 10, ct);
+            if (!ct.IsCancellationRequested)
+                _results = result.Items.ToList();
+        }
+        catch (ApiException)
+        {
+            // Молча игнорируем — поиск не критичен, пользователь может повторить ввод.
+        }
+        catch (OperationCanceledException)
+        {
+            // Более свежий запрос уже в пути.
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+    private void OpenPatient(Guid id)
+    {
+        MudDialog.Close();
+        Navigation.NavigateTo($"/patients/{id}");
+    }
+}

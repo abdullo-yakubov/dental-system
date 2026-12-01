@@ -47,7 +47,7 @@ public static class TeethEndpoints
             async (Guid patientId, short toothNumber, AddToothSurfaceRecordRequest request, ISender sender, CancellationToken ct) =>
             {
                 var command = new AddToothSurfaceRecordCommand(
-                    patientId, toothNumber, request.SurfaceCode, request.Status,
+                    patientId, toothNumber, request.SurfaceCodes, request.Status,
                     request.Diagnosis, request.Icd10Code, request.Icd11Code,
                     request.VisitId, request.DoctorComment);
 
@@ -60,6 +60,36 @@ public static class TeethEndpoints
             async (Guid patientId, short toothNumber, ISender sender, CancellationToken ct) =>
             {
                 var result = await sender.Send(new GetSurfaceHistoryQuery(patientId, toothNumber), ct);
+                return result.ToApiResult();
+            }).WithTags("Teeth");
+
+        // POST /api/v1/patients/{id}/teeth/{number}/treatment — сквозная связка диагноз+процедура+счёт+склад
+        // одной транзакцией (ADR 010, доработка №2).
+        app.MapPost($"{ApiRoutes.Patients.Base}/{{patientId:guid}}/teeth/{{toothNumber:int}}/treatment",
+            async (Guid patientId, short toothNumber, SaveToothTreatmentRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var command = new SaveToothTreatmentCommand(
+                    patientId, request.VisitId, toothNumber, request.SurfaceCodes, request.Status,
+                    request.Diagnosis, request.Icd10Code, request.Icd11Code, request.DoctorComment,
+                    request.ProcedureId, request.Quantity, request.PriceOverride, request.TreatmentPlanItemId);
+
+                var result = await sender.Send(command, ct);
+                return result.ToApiResult();
+            }).WithTags("Teeth");
+
+        // DELETE /api/v1/teeth/surface-records/{recordId} — soft delete записи лечения (CT-9).
+        app.MapDelete($"{ApiRoutes.Teeth.SurfaceRecords}/{{recordId:guid}}",
+            async (Guid recordId, ISender sender, CancellationToken ct) =>
+            {
+                var result = await sender.Send(new DeleteToothSurfaceRecordCommand(recordId), ct);
+                return result.ToApiResult();
+            }).WithTags("Teeth");
+
+        // POST /api/v1/teeth/surface-records/{recordId}/restore — восстановление отменённой записи (CT-9).
+        app.MapPost($"{ApiRoutes.Teeth.SurfaceRecords}/{{recordId:guid}}/restore",
+            async (Guid recordId, ISender sender, CancellationToken ct) =>
+            {
+                var result = await sender.Send(new RestoreToothSurfaceRecordCommand(recordId), ct);
                 return result.ToApiResult();
             }).WithTags("Teeth");
     }

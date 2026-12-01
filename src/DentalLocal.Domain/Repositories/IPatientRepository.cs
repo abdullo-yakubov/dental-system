@@ -22,6 +22,10 @@ public interface IPatientRepository : IRepository<Patient>
     /// <summary>Пациенты без визита дольше threshold месяцев (или вообще без визитов), не в архиве.</summary>
     Task<IReadOnlyList<Patient>> GetInactiveAsync(int monthsThreshold, CancellationToken cancellationToken = default);
 
+    /// <summary>Пациенты (не в архиве), у которых день рождения совпадает с указанной датой по месяцу и дню
+    /// (год не учитывается) — см. Agent C, C2.5/C1.1: уведомление о дне рождения пациента.</summary>
+    Task<IReadOnlyList<Patient>> GetWithBirthdayOnAsync(int month, int day, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Безвозвратно удаляет пациента и всю связанную клиническую историю (визиты, платежи, зубную карту,
     /// файлы и т.д.). ФК на пациента настроены как RESTRICT намеренно (случайное удаление из других мест

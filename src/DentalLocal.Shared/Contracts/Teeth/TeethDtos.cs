@@ -47,8 +47,14 @@ public sealed record ToothSurfaceHistoryDto(
     DateTimeOffset ChangedAt,
     string? DoctorComment);
 
+/// <summary>
+/// Мультивыбор поверхностей одного зуба (ADR 010, доработка №1): <see cref="SurfaceCodes"/> сохраняются
+/// одним вызовом/одной транзакцией — по одной записи <c>ToothSurfaceHistory</c> на каждую поверхность,
+/// т.к. история и так устроена как append-only лог per-поверхность (нужно для таймлайна и "последнее
+/// состояние поверхности X").
+/// </summary>
 public sealed record AddToothSurfaceRecordRequest(
-    string SurfaceCode,
+    IReadOnlyList<string> SurfaceCodes,
     ToothStateType Status,
     string? Diagnosis,
     string? Icd10Code,
@@ -66,4 +72,32 @@ public sealed record ToothTimelineEntryDto(
     string? Icd11Code,
     Guid? VisitId,
     DateTimeOffset ChangedAt,
-    string? Comment);
+    string? Comment,
+    Guid? RecordId = null,
+    string? ProcedureName = null,
+    bool IsDeleted = false);
+
+/// <summary>
+/// Запрос на сохранение лечения зуба одной транзакцией: диагноз/статус по набору поверхностей +
+/// выполненная процедура (попадает в счёт визита) + списание материалов по норме (см. ADR 010,
+/// доработка №2). <see cref="ProcedureId"/> обязателен — команда всегда закрывает лечение выполненной
+/// процедурой из прайса, в отличие от <see cref="AddToothSurfaceRecordRequest"/>, который остаётся для
+/// случаев "поменять статус/диагноз без процедуры" (например, фиксация осмотра).
+/// </summary>
+public sealed record SaveToothTreatmentRequest(
+    Guid VisitId,
+    IReadOnlyList<string> SurfaceCodes,
+    ToothStateType Status,
+    string? Diagnosis,
+    string? Icd10Code,
+    string? Icd11Code,
+    string? DoctorComment,
+    Guid ProcedureId,
+    int Quantity,
+    decimal? PriceOverride,
+    Guid? TreatmentPlanItemId);
+
+public sealed record SaveToothTreatmentResultDto(
+    IReadOnlyList<ToothSurfaceHistoryDto> SurfaceRecords,
+    Guid TreatmentItemId,
+    decimal VisitTotalCost);

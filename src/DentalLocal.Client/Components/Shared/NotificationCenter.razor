@@ -1,0 +1,165 @@
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+@* Центр уведомлений в шапке (см. Agent C, C1.1/C1.2) — поллинг раз в 60с, тосты для Warning/Critical. *@
+
+<MudMenu AriaLabel="@L["Notif_Title"]" @bind-Open="_menuOpen" ListClass="notification-menu-list">
+    <ActivatorContent>
+        <MudBadge Content="@_unreadCount" Color="Color.Error" Overlap="true" Visible="@(_unreadCount > 0)" Max="99">
+            <MudIcon Icon="@LucideIcons.Bell" Color="Color.Inherit" />
+        </MudBadge>
+    </ActivatorContent>
+    <ChildContent>
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="px-4 pt-1 pb-2" Style="min-width: 340px;">
+            <MudText Typo="Typo.subtitle1">@L["Notif_Title"]</MudText>
+            @if (_unreadCount > 0)
+            {
+                <MudButton Size="Size.Small" OnClick="MarkAllReadAsync">@L["Notif_MarkAllRead"]</MudButton>
+            }
+        </MudStack>
+        <MudDivider />
+
+        @if (_notifications.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="pa-4" Color="Color.Secondary">@L["Notif_Empty"]</MudText>
+        }
+        else
+        {
+            @foreach (var n in _notifications)
+            {
+                <MudMenuItem OnClick="@(() => MarkReadAsync(n))" Class="@(n.IsRead ? "" : "notification-item-unread")">
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Style="max-width: 320px;">
+                        <MudIcon Icon="@SeverityIcon(n.Severity)" Color="@SeverityColor(n.Severity)" Size="Size.Small" Class="mt-1" />
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.body2">@FormatMessage(n)</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@n.CreatedAt.LocalDateTime.ToString("g")</MudText>
+                        </MudStack>
+                    </MudStack>
+                </MudMenuItem>
+            }
+        }
+    </ChildContent>
+</MudMenu>
+
+@code {
+    private readonly List<NotificationDto> _notifications = [];
+    private readonly HashSet<Guid> _toastedIds = [];
+    private int _unreadCount;
+    private bool _menuOpen;
+    private DateTimeOffset? _lastFetch;
+    private CancellationTokenSource? _pollCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _pollCts = new CancellationTokenSource();
+        _ = PollAsync(_pollCts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+                await RefreshAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Компонент уничтожен — поллинг останавливается штатно.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Компонент уже освобождён — поллинг останавливается штатно.
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            var feed = await Api.GetNotificationsAsync(null);
+
+            _notifications.Clear();
+            _notifications.AddRange(feed.Notifications);
+            _unreadCount = feed.UnreadCount;
+            _lastFetch = feed.ServerTime;
+
+            foreach (var n in feed.Notifications.Where(n => !n.IsRead && n.Severity != NotificationSeverity.Info))
+            {
+                if (_toastedIds.Add(n.Id))
+                    Snackbar.Add(FormatMessage(n), SeverityToSnackbar(n.Severity));
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException)
+        {
+            // Сервер временно недоступен — просто пропускаем этот тик поллинга.
+        }
+    }
+
+    private async Task MarkReadAsync(NotificationDto n)
+    {
+        if (n.IsRead)
+            return;
+
+        try
+        {
+            await Api.MarkNotificationReadAsync(n.Id);
+            await RefreshAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        try
+        {
+            await Api.MarkAllNotificationsReadAsync();
+            await RefreshAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private string FormatMessage(NotificationDto n) =>
+        L[n.MessageKey, (n.MessageParams ?? Array.Empty<string>()).Cast<object>().ToArray()];
+
+    private static string SeverityIcon(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Critical => LucideIcons.AlertTriangle,
+        NotificationSeverity.Warning => LucideIcons.AlertTriangle,
+        _ => LucideIcons.Bell,
+    };
+
+    private static Color SeverityColor(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Critical => Color.Error,
+        NotificationSeverity.Warning => Color.Warning,
+        _ => Color.Default,
+    };
+
+    private static Severity SeverityToSnackbar(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Critical => Severity.Error,
+        NotificationSeverity.Warning => Severity.Warning,
+        _ => Severity.Info,
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = null;
+        return ValueTask.CompletedTask;
+    }
+}

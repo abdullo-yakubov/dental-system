@@ -40,6 +40,9 @@ public sealed class RegisterPaymentCommandHandler(IUnitOfWork unitOfWork, IMappe
         if (visit is null)
             return Result.Failure<PaymentDto>(Error.NotFound("Visit.NotFound", "Визит не найден."));
 
+        if (visit.PatientId != request.PatientId)
+            return Result.Failure<PaymentDto>(Error.Validation("Payment.PatientMismatch", "Пациент не принадлежит указанному визиту."));
+
         var patient = await unitOfWork.Patients.GetByIdAsync(request.PatientId, cancellationToken);
         if (patient is null)
             return Result.Failure<PaymentDto>(Error.NotFound("Patient.NotFound", "Пациент не найден."));
@@ -97,6 +100,17 @@ public sealed class RegisterPaymentCommandHandler(IUnitOfWork unitOfWork, IMappe
 
 public sealed record ReversePaymentCommand(Guid PaymentId, string? Reason) : ICommand<PaymentDto>;
 
+/// <summary>Причина возврата обязательна (см. Agent C, C3.2) — раньше Reason был необязательным полем,
+/// и возврат можно было провести без объяснения, что затрудняло последующий аудит кассовых операций.</summary>
+public sealed class ReversePaymentCommandValidator : AbstractValidator<ReversePaymentCommand>
+{
+    public ReversePaymentCommandValidator()
+    {
+        RuleFor(x => x.PaymentId).NotEmpty();
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("Укажите причину возврата.");
+    }
+}
+
 public sealed class ReversePaymentCommandHandler(IUnitOfWork unitOfWork, IMapper mapper)
     : IRequestHandler<ReversePaymentCommand, Result<PaymentDto>>
 {
@@ -107,6 +121,10 @@ public sealed class ReversePaymentCommandHandler(IUnitOfWork unitOfWork, IMapper
             return Result.Failure<PaymentDto>(Error.NotFound("Payment.NotFound", "Платеж не найден."));
 
         if (payment.ReversalOfPaymentId.HasValue)
+            return Result.Failure<PaymentDto>(Error.Conflict("Payment.AlreadyReversed", "Этот платеж уже сторнирован или сам является сторно-платежом."));
+
+        var visitPayments = await unitOfWork.Payments.GetByVisitIdAsync(payment.VisitId, cancellationToken);
+        if (visitPayments.Any(p => p.ReversalOfPaymentId == payment.Id))
             return Result.Failure<PaymentDto>(Error.Conflict("Payment.AlreadyReversed", "Этот платеж уже сторнирован или сам является сторно-платежом."));
 
         Payment reversal;

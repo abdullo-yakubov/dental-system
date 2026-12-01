@@ -70,6 +70,7 @@ public sealed class GetProcedureCategoriesQueryHandler(IUnitOfWork unitOfWork, I
 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
+// Admin-only (см. п. A2.5 плана аудита безопасности: «Прайс, материалы: редактирование»).
 public sealed record CreateProcedureCommand(
     string Name,
     string? Description,
@@ -77,7 +78,10 @@ public sealed record CreateProcedureCommand(
     int DurationMinutes,
     Guid CategoryId,
     bool RequiresTooth,
-    bool IsActive = true) : ICommand<ProcedureDto>;
+    bool IsActive = true) : ICommand<ProcedureDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManagePricingAndMaterials;
+}
 
 public sealed class CreateProcedureCommandValidator : AbstractValidator<CreateProcedureCommand>
 {
@@ -124,6 +128,7 @@ public sealed class CreateProcedureCommandHandler(IUnitOfWork unitOfWork, IMappe
 
 // ---------------------------------------------------------------------------
 
+// Admin-only (см. п. A2.5 плана аудита безопасности).
 public sealed record UpdateProcedureCommand(
     Guid Id,
     string Name,
@@ -132,7 +137,10 @@ public sealed record UpdateProcedureCommand(
     int DurationMinutes,
     Guid CategoryId,
     bool RequiresTooth,
-    bool IsActive) : ICommand<ProcedureDto>;
+    bool IsActive) : ICommand<ProcedureDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManagePricingAndMaterials;
+}
 
 public sealed class UpdateProcedureCommandValidator : AbstractValidator<UpdateProcedureCommand>
 {
@@ -175,10 +183,14 @@ public sealed class UpdateProcedureCommandHandler(IUnitOfWork unitOfWork, IMappe
 
 // ---------------------------------------------------------------------------
 
+// Admin-only (см. п. A2.5 плана аудита безопасности).
 public sealed record CreateProcedureCategoryCommand(
     string Name,
     string Color,
-    int SortOrder = 0) : ICommand<ProcedureCategoryDto>;
+    int SortOrder = 0) : ICommand<ProcedureCategoryDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManagePricingAndMaterials;
+}
 
 public sealed class CreateProcedureCategoryCommandValidator : AbstractValidator<CreateProcedureCategoryCommand>
 {

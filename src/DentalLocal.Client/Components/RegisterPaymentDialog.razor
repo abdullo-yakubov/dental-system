@@ -2,45 +2,29 @@
 @inject ISnackbar Snackbar
 @inject IStringLocalizer<SharedResource> Loc
 
-<MudDialog>
-    <TitleContent>Принять оплату</TitleContent>
-    <DialogContent>
-        <MudForm @ref="_form">
-            <MudNumericField T="decimal" @bind-Value="_amount" Label="@($"Сумма оплаты ({Loc["Dashboard_Currency"]})")"
-                             Required="true" Min="1" Max="RemainingAmount" Format="N0" Class="mb-2" />
+<DialogShell @ref="_shell" Title="Принять оплату" SaveText="Подтвердить" IsBusy="_isBusy" ErrorMessage="_errorMessage" OnSave="SubmitAsync">
+    <MudNumericField T="decimal" @bind-Value="_amount" Label="@($"Сумма оплаты ({Loc["Dashboard_Currency"]})")"
+                     Required="true" Min="1" Max="RemainingAmount" Format="N0" Class="mb-2" />
 
-            <MudStack Row="true" Spacing="2" Class="mb-3">
-                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => SetAmount(0.5m))">50%</MudButton>
-                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => SetAmount(1m))">Полностью</MudButton>
-                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => SetAmount(null))">Другая сумма</MudButton>
-            </MudStack>
+    <MudStack Row="true" Spacing="2" Class="mb-3">
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => SetAmount(0.5m))">50%</MudButton>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => SetAmount(1m))">Полностью</MudButton>
+        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => SetAmount(null))">Другая сумма</MudButton>
+    </MudStack>
 
-            <MudSelect T="PaymentMethod" @bind-Value="_method" Label="Способ оплаты" Class="mb-3">
-                <MudSelectItem Value="PaymentMethod.Cash">Наличные</MudSelectItem>
-                <MudSelectItem Value="PaymentMethod.Card">Карта</MudSelectItem>
-                <MudSelectItem Value="PaymentMethod.Transfer">Перевод</MudSelectItem>
-            </MudSelect>
+    <MudSelect T="PaymentMethod" @bind-Value="_method" Label="Способ оплаты" Class="mb-3">
+        <MudSelectItem Value="PaymentMethod.Cash">Наличные</MudSelectItem>
+        <MudSelectItem Value="PaymentMethod.Card">Карта</MudSelectItem>
+        <MudSelectItem Value="PaymentMethod.Transfer">Перевод</MudSelectItem>
+    </MudSelect>
 
-            <MudSelect T="PaymentKind" @bind-Value="_kind" Label="Тип оплаты" Class="mb-3">
-                <MudSelectItem Value="PaymentKind.AtTreatment">Оплата лечения</MudSelectItem>
-                <MudSelectItem Value="PaymentKind.DebtRepayment">Погашение долга</MudSelectItem>
-            </MudSelect>
+    <MudSelect T="PaymentKind" @bind-Value="_kind" Label="Тип оплаты" Class="mb-3">
+        <MudSelectItem Value="PaymentKind.AtTreatment">Оплата лечения</MudSelectItem>
+        <MudSelectItem Value="PaymentKind.DebtRepayment">Погашение долга</MudSelectItem>
+    </MudSelect>
 
-            <MudTextField @bind-Value="_note" Label="Примечание" Lines="2" />
-        </MudForm>
-
-        @if (_errorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_errorMessage</MudAlert>
-        }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitAsync" Disabled="_isBusy">
-            @(_isBusy ? "Сохранение..." : "Подтвердить")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+    <MudTextField @bind-Value="_note" Label="Примечание" Lines="2" />
+</DialogShell>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
@@ -49,7 +33,7 @@
     [Parameter] public decimal RemainingAmount { get; set; }
     [Parameter] public PaymentKind InitialKind { get; set; } = PaymentKind.AtTreatment;
 
-    private MudForm? _form;
+    private DialogShell? _shell;
     private decimal _amount;
     private PaymentMethod _method = PaymentMethod.Cash;
     private PaymentKind _kind = PaymentKind.AtTreatment;
@@ -70,12 +54,10 @@
     private void SetAmount(decimal? fraction) =>
         _amount = fraction is null ? 0 : Math.Round(RemainingAmount * fraction.Value, MidpointRounding.AwayFromZero);
 
-    private void Cancel() => MudDialog.Cancel();
-
     private async Task SubmitAsync()
     {
-        await _form!.Validate();
-        if (!_form.IsValid)
+        await _shell!.Form!.Validate();
+        if (!_shell.Form.IsValid)
         {
             _errorMessage = "Заполните обязательные поля.";
             return;

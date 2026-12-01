@@ -54,6 +54,11 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     public IWarrantyRepository Warranties => new FakeWarrantyRepository(WarrantiesData);
     public IDoctorScheduleRepository DoctorSchedules => throw new NotImplementedException();
     public IClinicScheduleRepository ClinicSchedules => throw new NotImplementedException();
+    public INotificationRepository Notifications => throw new NotImplementedException();
+    public IProcedureMaterialNormRepository ProcedureMaterialNorms => throw new NotImplementedException();
+    public ICashShiftRepository CashShifts => throw new NotImplementedException();
+    public IUserRepository Users => throw new NotImplementedException();
+    public IMaintenanceStateRepository MaintenanceState => throw new NotImplementedException();
 
     public int BeginTransactionCallCount { get; private set; }
 
@@ -108,6 +113,10 @@ public sealed class FakeUnitOfWork : IUnitOfWork
         public Task<Patient?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(store.FirstOrDefault(p => p.Id == id));
 
+        public Task<IReadOnlyList<Patient>> GetWithBirthdayOnAsync(int month, int day, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Patient>>(
+                store.Where(p => p.BirthDate.Month == month && p.BirthDate.Day == day).ToList());
+
         public Task<(IReadOnlyList<Patient> Items, int TotalCount)> SearchAsync(
             string? search, bool includeArchived, int page, int pageSize, CancellationToken cancellationToken = default) =>
             Task.FromResult<(IReadOnlyList<Patient>, int)>(([], 0));
@@ -145,6 +154,9 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 
         public Task<IReadOnlyList<Payment>> GetByVisitIdAsync(Guid visitId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Payment>>(store.Where(p => p.VisitId == visitId).ToList());
+
+        public Task<IReadOnlyList<Payment>> GetByDateRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Payment>>(store.Where(p => p.PaidAt >= from && p.PaidAt <= to).ToList());
 
         public Task AddAsync(Payment entity, CancellationToken cancellationToken = default)
         {
@@ -305,6 +317,10 @@ public sealed class FakeUnitOfWork : IUnitOfWork
         public Task<Reminder?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(store.FirstOrDefault(r => r.Id == id));
 
+        public Task<IReadOnlyList<Reminder>> GetOverdueAsync(DateTimeOffset asOf, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Reminder>>(
+                store.Where(r => !r.IsCompleted && r.ReminderDate <= asOf).ToList());
+
         public Task AddAsync(Reminder entity, CancellationToken cancellationToken = default)
         {
             store.Add(entity);
@@ -356,6 +372,13 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 
         public Task<IReadOnlyList<WaitingList>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<WaitingList>>(store.Where(w => w.PatientId == patientId).ToList());
+
+        public Task<IReadOnlyList<WaitingList>> GetCandidatesForDateAsync(
+            DateOnly date, Guid? procedureId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<WaitingList>>(store
+                .Where(w => w.Status == "Waiting" && w.DesiredDateFrom <= date && date <= w.DesiredDateTo)
+                .Where(w => procedureId == null || w.ProcedureId == null || w.ProcedureId == procedureId)
+                .ToList());
 
         public Task AddAsync(WaitingList entity, CancellationToken cancellationToken = default)
         {

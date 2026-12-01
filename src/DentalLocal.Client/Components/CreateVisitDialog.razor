@@ -3,74 +3,52 @@
 @inject DraftAutosaveService Drafts
 @implements IAsyncDisposable
 
-<MudDialog>
-    <TitleContent>Новый визит</TitleContent>
-    <DialogContent>
-        @if (!string.IsNullOrWhiteSpace(_patientAllergies))
-        {
-            <MudAlert Severity="Severity.Warning" Icon="@LucideIcons.AlertTriangle" Class="mb-3">
-                <b>Аллергии пациента:</b> @_patientAllergies
-            </MudAlert>
-        }
-        <MudForm @ref="_form">
-            <MudDatePicker @bind-Date="_visitDate" Label="Дата визита" Required="true" Class="mb-2" />
-            <MudTimePicker @bind-Time="_visitTime" Label="Время" Class="mb-2" AmPm="false" />
-            <MudTextField @bind-Value="_doctorName" Label="Врач" Required="true" Class="mb-3" />
+<DialogShell @ref="_shell" Title="Новый визит" IsBusy="_isBusy" ErrorMessage="_errorMessage" OnSave="SubmitAsync">
+    <AllergyBanner Allergies="_patientAllergies" Class="mb-3" />
+    <MudDatePicker @bind-Date="_visitDate" Label="Дата визита" Required="true" Class="mb-2" />
+    <MudTimePicker @bind-Time="_visitTime" Label="Время" Class="mb-2" AmPm="false" />
+    <MudTextField @bind-Value="_doctorName" Label="Врач" Required="true" Class="mb-3" />
 
-            <MudText Typo="Typo.subtitle2" Class="mb-2">Процедуры</MudText>
+    <MudText Typo="Typo.subtitle2" Class="mb-2">Процедуры</MudText>
 
-            @foreach (var item in _items)
-            {
-                <MudGrid Spacing="2" Class="mb-2">
-                    <MudItem xs="5">
-                        <MudSelect T="Guid" @bind-Value="item.ProcedureId" Label="Процедура" Dense="true">
-                            @foreach (var p in _procedures)
-                            {
-                                <MudSelectItem Value="@p.Id">@p.Name (@p.Price.ToString("N0") сомони)</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="2">
-                        <MudNumericField T="short?" @bind-Value="item.ToothNumber" Label="Зуб" Dense="true" />
-                    </MudItem>
-                    <MudItem xs="2">
-                        <MudNumericField T="decimal" @bind-Value="item.Price" Label="Цена" Dense="true" Min="0" />
-                    </MudItem>
-                    <MudItem xs="2">
-                        <MudNumericField T="int" @bind-Value="item.Quantity" Label="Кол." Dense="true" Min="1" />
-                    </MudItem>
-                    <MudItem xs="1" Class="d-flex align-center">
-                        <MudIconButton Icon="@LucideIcons.Trash" Size="Size.Small"
-                                       OnClick="@(() => RemoveItem(item))" />
-                    </MudItem>
-                </MudGrid>
-            }
+    @foreach (var item in _items)
+    {
+        <MudGrid Spacing="2" Class="mb-2">
+            <MudItem xs="5">
+                <MudSelect T="Guid" @bind-Value="item.ProcedureId" Label="Процедура" Dense="true">
+                    @foreach (var p in _procedures)
+                    {
+                        <MudSelectItem Value="@p.Id">@p.Name (@p.Price.ToString("N0") сомони)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="2">
+                <MudNumericField T="short?" @bind-Value="item.ToothNumber" Label="Зуб" Dense="true" />
+            </MudItem>
+            <MudItem xs="2">
+                <MudNumericField T="decimal" @bind-Value="item.Price" Label="Цена" Dense="true" Min="0" />
+            </MudItem>
+            <MudItem xs="2">
+                <MudNumericField T="int" @bind-Value="item.Quantity" Label="Кол." Dense="true" Min="1" />
+            </MudItem>
+            <MudItem xs="1" Class="d-flex align-center">
+                <MudIconButton Icon="@LucideIcons.Trash" Size="Size.Small"
+                               OnClick="@(() => RemoveItem(item))" />
+            </MudItem>
+        </MudGrid>
+    }
 
-            <MudButton StartIcon="@LucideIcons.Plus" Size="Size.Small"
-                       OnClick="AddItem" Class="mb-3">Добавить процедуру</MudButton>
+    <MudButton StartIcon="@LucideIcons.Plus" Size="Size.Small"
+               OnClick="AddItem" Class="mb-3">Добавить процедуру</MudButton>
 
-            <MudTextField @bind-Value="_notes" Label="Заметки врача" Lines="3" Class="mb-2" />
-        </MudForm>
-
-        @if (_errorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_errorMessage</MudAlert>
-        }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled"
-                   OnClick="SubmitAsync" Disabled="_isBusy">
-            @(_isBusy ? "Сохранение..." : "Сохранить")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+    <MudTextField @bind-Value="_notes" Label="Заметки врача" Lines="3" Class="mb-2" />
+</DialogShell>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public Guid PatientId { get; set; }
 
-    private MudForm? _form;
+    private DialogShell? _shell;
     private DateTime? _visitDate = DateTime.Today;
     private TimeSpan? _visitTime = DateTime.Now.TimeOfDay;
     private string _doctorName = string.Empty;
@@ -146,12 +124,11 @@
 
     private void AddItem() => _items.Add(new VisitItemModel());
     private void RemoveItem(VisitItemModel item) => _items.Remove(item);
-    private void Cancel() => MudDialog.Cancel();
 
     private async Task SubmitAsync()
     {
-        await _form!.Validate();
-        if (!_form.IsValid || _visitDate is null)
+        await _shell!.Form!.Validate();
+        if (!_shell.Form.IsValid || _visitDate is null)
         {
             _errorMessage = "Заполните обязательные поля.";
             return;

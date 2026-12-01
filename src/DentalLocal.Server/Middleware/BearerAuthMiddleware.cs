@@ -1,4 +1,7 @@
 using DentalLocal.Application.Common;
+using DentalLocal.Domain.Repositories;
+using DentalLocal.Domain.Enums;
+using DentalLocal.Server.Auth;
 using DentalLocal.Shared.Common;
 using Microsoft.AspNetCore.Http;
 
@@ -14,7 +17,10 @@ public sealed class BearerAuthMiddleware(RequestDelegate next)
     private static readonly string[] AnonymousPaths =
         [ApiRoutes.Auth.Login, ApiRoutes.System.Health, ApiRoutes.Auth.ResetWithRecoveryCode];
 
-    public async Task InvokeAsync(HttpContext context, ITokenService tokenService)
+    public async Task InvokeAsync(
+        HttpContext context,
+        ITokenService tokenService,
+        IUserRepository users)
     {
         var path = context.Request.Path.Value ?? string.Empty;
 
@@ -42,10 +48,29 @@ public sealed class BearerAuthMiddleware(RequestDelegate next)
         }
 
         var token = header["Bearer ".Length..].Trim();
-        if (!await tokenService.ValidateAsync(token, context.RequestAborted))
+        var principal = await tokenService.ValidateAndParseAsync(token, context.RequestAborted);
+        if (principal is null)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
+        }
+
+        // Идентичность сотрудника (если токен уже несёт её — см. п. A2.3) кладём в HttpContext.Items,
+        // чтобы Server.Auth.HttpContextCurrentUser (реализация Application.Common.ICurrentUser) могла
+        // её прочитать ниже по пайплайну без повторного парсинга токена.
+        if (principal.UserId is { } userId)
+        {
+            // Токены живут дольше, чем может жить учётная запись. Не доверяем роли из старого
+            // токена: деактивация и смена роли должны вступать в силу немедленно.
+            var user = await users.GetByIdAsync(userId, context.RequestAborted);
+            if (user is null || !user.IsActive || user.IsArchived)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
+            context.Items[HttpContextCurrentUser.UserIdItemKey] = userId;
+            context.Items[HttpContextCurrentUser.RoleItemKey] = user.Role;
         }
 
         await next(context);

@@ -10,6 +10,9 @@ using Microsoft.Extensions.Caching.Memory;
 namespace DentalLocal.Application.Features.Settings;
 
 // 1. Get Settings Query
+// Не гейтится по роли: используется всеми (включая MainLayout.StartIdleTrackingAsync — таймаут
+// автоблокировки нужен любому вошедшему), значения не чувствительны. Права ограничивают только
+// ИЗМЕНЕНИЕ настроек (см. UpdateSettingsCommand) — см. п. A2.5 плана аудита безопасности.
 public sealed record GetSettingsQuery : IQuery<SettingsDto>;
 
 public sealed class GetSettingsQueryHandler(IUnitOfWork unitOfWork, IMemoryCache cache) : IRequestHandler<GetSettingsQuery, Result<SettingsDto>>
@@ -45,7 +48,7 @@ public sealed class GetSettingsQueryHandler(IUnitOfWork unitOfWork, IMemoryCache
     }
 }
 
-// 2. Update Settings Command
+// 2. Update Settings Command — Admin-only (см. п. A2.5 плана аудита безопасности).
 public sealed record UpdateSettingsCommand(
     string DoctorName,
     string ClinicName,
@@ -55,7 +58,10 @@ public sealed record UpdateSettingsCommand(
     string BackupTime,
     int BackupRetentionDays,
     int AutoLockMinutes,
-    bool Enable3DOdontogram) : ICommand<SettingsDto>;
+    bool Enable3DOdontogram) : ICommand<SettingsDto>, IAuthorizedRequest
+{
+    public Permission RequiredPermission => Permission.ManageSettingsAndBackups;
+}
 
 public sealed class UpdateSettingsCommandValidator : AbstractValidator<UpdateSettingsCommand>
 {

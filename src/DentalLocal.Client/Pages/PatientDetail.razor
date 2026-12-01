@@ -94,12 +94,7 @@ else
     </div>
 
     <!-- Allergies Alert -->
-    @if (!string.IsNullOrWhiteSpace(_patient.Allergies))
-    {
-        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Square="false" Class="mb-6 font-weight-bold border-radius-8">
-            ВНИМАНИЕ: У пациента есть аллергии: @_patient.Allergies
-        </MudAlert>
-    }
+    <AllergyBanner Allergies="_patient.Allergies" Class="mb-6" />
 
     <!-- Tabs Layout -->
     <div class="glass-card pa-2">

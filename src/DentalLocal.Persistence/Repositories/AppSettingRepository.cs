@@ -25,4 +25,13 @@ public class AppSettingRepository(DentalDbContext context) : IAppSettingReposito
             existing.SetValue(value);
         }
     }
+
+    public async Task DeleteAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var existing = await context.AppSettings.FirstOrDefaultAsync(s => s.Key == key, cancellationToken);
+        if (existing is not null)
+        {
+            context.AppSettings.Remove(existing);
+        }
+    }
 }

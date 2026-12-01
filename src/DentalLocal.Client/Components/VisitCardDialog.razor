@@ -20,6 +20,7 @@
         else if (_visit is not null)
         {
             <MudStack Spacing="3">
+                <AllergyBanner Allergies="_patientAllergies" Class="mb-0" />
                 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                     <MudStack Spacing="0">
                         <MudText Typo="Typo.caption" Class="text-secondary">Дата</MudText>
@@ -165,6 +166,7 @@
 
     private VisitDto? _visit;
     private string _patientPhone = string.Empty;
+    private string? _patientAllergies;
     private string _notes = string.Empty;
     private TimeOnly _endTime;
     private bool _isLoading = true;
@@ -214,6 +216,7 @@
 
             var patient = await Api.GetPatientAsync(_visit.PatientId);
             _patientPhone = patient.Phone;
+            _patientAllergies = patient.Allergies;
 
             _prescriptions = (await Api.GetVisitPrescriptionsAsync(_visit.Id)).ToList();
         }

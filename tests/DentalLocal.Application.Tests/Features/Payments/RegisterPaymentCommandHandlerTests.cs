@@ -56,6 +56,28 @@ public class RegisterPaymentCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_PatientDoesNotOwnVisit_RejectsPaymentWithoutChangingBalance()
+    {
+        var uow = new FakeUnitOfWork();
+        var visitPatient = CreatePatient();
+        var otherPatient = Patient.Create("Другой", "Пациент", null, Gender.Male,
+            new DateOnly(1992, 2, 2), "901234568", null, null, null, null, null, null);
+        var visit = CreateCompletedVisitWithCost(visitPatient.Id, 100_000m);
+        uow.VisitsData.Add(visit);
+        uow.PatientsData.AddRange([visitPatient, otherPatient]);
+
+        var handler = new RegisterPaymentCommandHandler(uow, CreateMapper());
+        var result = await handler.Handle(new RegisterPaymentCommand(visit.Id, otherPatient.Id, 10_000m,
+            Shared.Enums.PaymentMethod.Cash, Shared.Enums.PaymentKind.AtTreatment, null), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Payment.PatientMismatch", result.Error.Code);
+        Assert.Equal(0m, visit.TotalPaid);
+        Assert.Empty(uow.PaymentsData);
+        Assert.Empty(uow.DebtsData);
+    }
+
+    [Fact]
     public async Task Handle_PartialPayment_CreatesOpenDebtForRemainingAmount()
     {
         var uow = new FakeUnitOfWork();

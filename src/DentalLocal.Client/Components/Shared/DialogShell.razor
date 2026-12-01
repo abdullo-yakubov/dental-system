@@ -1,0 +1,59 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Общий каркас «заголовок + форма + Сохранить/Отмена» для всех диалогов проекта (см. Agent C, C1.4).
+   Владеет только хромом: заголовком, полосой ошибки и кнопками. Сама форма (ChildContent),
+   валидация и вызов API/закрытие диалога (MudDialog.Close) остаются на совести конкретного диалога. *@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @if (!string.IsNullOrEmpty(TitleIcon))
+            {
+                <MudIcon Icon="@TitleIcon" Class="mr-2" Style="vertical-align: middle;" />
+            }
+            @Title
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="Form">
+            @ChildContent
+        </MudForm>
+
+        @if (ErrorMessage is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@ErrorMessage</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="IsBusy">@(CancelText ?? L["Common_Cancel"])</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="HandleSaveAsync" Disabled="@(IsBusy || SaveDisabled)">
+            @(IsBusy ? (BusyText ?? L["Common_Saving"]) : (SaveText ?? L["Common_Save"]))
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? TitleIcon { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public bool SaveDisabled { get; set; }
+    [Parameter] public string? SaveText { get; set; }
+    [Parameter] public string? BusyText { get; set; }
+    [Parameter] public string? CancelText { get; set; }
+
+    /// <summary>Вызывается по клику «Сохранить» — валидацию MudForm (через <see cref="Form"/>),
+    /// вызов API и MudDialog.Close/Cancel выполняет сам диалог-владелец.</summary>
+    [Parameter] public EventCallback OnSave { get; set; }
+
+    /// <summary>Форма доступна диалогу-владельцу для собственной валидации перед вызовом API
+    /// (например через `@ref` не работает через дочерний компонент — используйте это свойство).</summary>
+    public MudForm? Form { get; private set; }
+
+    private Task HandleSaveAsync() => OnSave.InvokeAsync();
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -38,7 +38,7 @@ public static class DentalConstants
 
     public const string DefaultCurrency = "TJS";
     public const string DefaultAccessCode = "111111";
-    public const int MinAccessCodeLength = 4;
+    public const int MinAccessCodeLength = 6;
     public const int MaxLoginAttempts = 5;
     public const int LoginLockoutSeconds = 30;
     public const int DefaultBackupRetentionDays = 90;

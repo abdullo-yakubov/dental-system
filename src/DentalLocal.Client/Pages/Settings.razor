@@ -116,9 +116,9 @@
                 <MudTd>
                     <MudStack Row="true" Spacing="1">
                         <MudIconButton Icon="@LucideIcons.ShieldCheck" Size="Size.Small" Color="Color.Info"
-                                       OnClick="@(() => ValidateBackupAsync(context.FileName))" title="@Loc["Settings_ValidateBackupTitle"]" />
+                                       OnClick="@(() => ValidateBackupAsync(context.FilePath))" title="@Loc["Settings_ValidateBackupTitle"]" />
                         <MudIconButton Icon="@LucideIcons.RotateCcw" Size="Size.Small" Color="Color.Warning"
-                                       OnClick="@(() => OpenRestoreDialogAsync(context.FileName))" Disabled="_isBackupJobRunning"
+                                       OnClick="@(() => OpenRestoreDialogAsync(context.FilePath))" Disabled="_isBackupJobRunning"
                                        title="@Loc["Settings_RestoreBackupTitle"]" />
                     </MudStack>
                 </MudTd>

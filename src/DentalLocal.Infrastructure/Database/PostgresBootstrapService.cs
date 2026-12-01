@@ -170,31 +170,50 @@ public class PostgresBootstrapService : IPostgresBootstrapService
             Directory.CreateDirectory(_pgDataPath);
 
             var initdbExe = Path.Combine(_pgsqlPath, "bin", "initdb.exe");
-            var initdbArgs = $"-D \"{_pgDataPath}\" -U {_username} --auth-local=trust --auth-host=trust -E UTF8";
-            
-            var initProcessInfo = new ProcessStartInfo
-            {
-                FileName = initdbExe,
-                Arguments = initdbArgs,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
 
-            using var initProcess = Process.Start(initProcessInfo);
-            if (initProcess != null)
-            {
-                var stdout = await initProcess.StandardOutput.ReadToEndAsync(cancellationToken);
-                var stderr = await initProcess.StandardError.ReadToEndAsync(cancellationToken);
-                await initProcess.WaitForExitAsync(cancellationToken);
+            // Пароль роли-суперпользователя реально проверяется Postgres'ом (scram-sha-256), а не
+            // просто присутствует в connection string для галочки — раньше здесь был --auth-local=trust
+            // --auth-host=trust, при котором ЛЮБОЙ пароль (включая "CHANGE_ME" из appsettings.json)
+            // проходил аутентификацию, потому что trust её вообще не проверяет (см. п. A1.1 аудита
+            // безопасности). Пароль берётся из той же строки подключения, что уже прочитана в
+            // InitializePaths() — на проде инсталлятор подменяет её случайным значением ещё до первого
+            // запуска сервера (см. installer/DentalLocal.iss), так что initdb инициализирует роль сразу
+            // с этим паролем и рассинхронизации между конфигом и БД не возникает.
+            var pwFile = Path.Combine(Path.GetTempPath(), $"dentallocal-initdb-{Guid.NewGuid():N}.tmp");
+            await File.WriteAllTextAsync(pwFile, _password, cancellationToken);
 
-                if (initProcess.ExitCode != 0)
+            try
+            {
+                var initdbArgs = $"-D \"{_pgDataPath}\" -U {_username} --auth-local=scram-sha-256 --auth-host=scram-sha-256 --pwfile=\"{pwFile}\" -E UTF8";
+
+                var initProcessInfo = new ProcessStartInfo
                 {
-                    _logger.LogError("Failed to initialize PostgreSQL database: {Error}", stderr);
-                    throw new InvalidOperationException($"initdb failed with exit code {initProcess.ExitCode}: {stderr}");
+                    FileName = initdbExe,
+                    Arguments = initdbArgs,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var initProcess = Process.Start(initProcessInfo);
+                if (initProcess != null)
+                {
+                    var stdout = await initProcess.StandardOutput.ReadToEndAsync(cancellationToken);
+                    var stderr = await initProcess.StandardError.ReadToEndAsync(cancellationToken);
+                    await initProcess.WaitForExitAsync(cancellationToken);
+
+                    if (initProcess.ExitCode != 0)
+                    {
+                        _logger.LogError("Failed to initialize PostgreSQL database: {Error}", stderr);
+                        throw new InvalidOperationException($"initdb failed with exit code {initProcess.ExitCode}: {stderr}");
+                    }
+                    _logger.LogInformation("PostgreSQL data directory initialized successfully.");
                 }
-                _logger.LogInformation("PostgreSQL data directory initialized successfully.");
+            }
+            finally
+            {
+                File.Delete(pwFile);
             }
         }
 

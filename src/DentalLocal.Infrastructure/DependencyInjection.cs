@@ -22,6 +22,11 @@ public static class DependencyInjection
         services.AddSingleton<IJobQueue>(sp => sp.GetRequiredService<BackgroundServices.JobQueue>());
         services.AddHostedService<BackgroundServices.JobRunnerBackgroundService>();
 
+        // === AGENT C ===
+        services.AddScoped<INotificationService, Services.NotificationService>();
+        services.AddScoped<IMaterialConsumptionService, Services.MaterialConsumptionService>();
+        services.AddHostedService<BackgroundServices.ReminderNotificationBackgroundService>();
+
         return services;
     }
 }

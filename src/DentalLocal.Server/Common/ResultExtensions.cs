@@ -20,6 +20,12 @@ public static class ResultExtensions
     public static IResult ToApiResult(this Result result) =>
         result.IsSuccess ? Results.NoContent() : ToProblem(result.Error);
 
+    /// <summary>Как ToApiResult, но для эндпоинтов, отдающих файл (PDF/Excel) вместо JSON —
+    /// см. ReportEndpoints.cs, где раньше эти же случаи обрабатывались вручную через
+    /// Results.NotFound(new { error }) / Results.Problem(...) по-разному в каждом эндпоинте.</summary>
+    public static IResult ToFileResult<T>(this Result<T> result, Func<T, IResult> fileFactory) =>
+        result.IsSuccess ? fileFactory(result.Value) : ToProblem(result.Error);
+
     private static IResult ToProblem(Error error)
     {
         var statusCode = error.Type switch

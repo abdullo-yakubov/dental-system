@@ -171,6 +171,18 @@ code {
     box-shadow: var(--app-glass-shadow);
 }
 
+.user-tile {
+    cursor: pointer;
+    border-radius: var(--app-radius-md, 12px);
+    border: 1px solid var(--app-glass-border);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.user-tile:hover {
+    transform: translateY(-2px);
+    background: var(--mud-palette-action-hover);
+}
+
 .login-keypad-btn:active {
     transform: scale(0.94);
 }
@@ -269,6 +281,21 @@ code {
     filter: brightness(0.9);
     stroke: var(--mud-palette-primary) !important;
     stroke-width: 1.5px !important;
+}
+
+/* План vs факт на одонтограмме (ADR 010, доработка №4): зуб с незавершённой позицией плана
+   лечения — фиолетовая пунктирная рамка поверх обычной раскраски статуса. */
+.tooth-planned {
+    outline: 2px dashed #8b5cf6;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* Режим "План" (только план, факт приглушён): зубы без запланированного лечения гасятся, чтобы
+   взгляд фокусировался на предстоящих работах. */
+.tooth-dimmed {
+    opacity: 0.35;
+    filter: grayscale(60%);
 }
 
 /* Legend */

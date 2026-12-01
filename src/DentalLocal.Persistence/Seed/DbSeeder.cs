@@ -21,7 +21,44 @@ public class DbSeeder(DentalDbContext context, ILogger<DbSeeder> logger)
 
         await context.SaveChangesAsync(cancellationToken);
 
+        // Должен идти отдельным SaveChanges после SeedAppSettingsAsync — читает access_code_hash,
+        // который либо только что создан выше (свежая установка), либо уже существует с прошлого
+        // раза (апгрейд) — см. п. A2.1 плана аудита безопасности: существующие инсталляции не должны
+        // сломаться при появлении пользователей.
+        await SeedDefaultAdminUserAsync(cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
+
         logger.LogInformation("Сидинг базы данных завершён");
+    }
+
+    /// <summary>
+    /// Один Admin-пользователь из текущего PIN клиники (см. п. A2.1 плана аудита безопасности) —
+    /// хэш PIN переиспользуется байт-в-байт из <see cref="AppSettingKeys.AccessCodeHash"/>, а не
+    /// перехэшируется (хэш необратим, но не обязан быть уникальным для этой цели): сотрудник входит
+    /// тем же PIN, каким уже входил как «клиника», без миграции пароля. Только на пустой таблице
+    /// пользователей — не создаёт дубликат Admin при каждом перезапуске сидинга.
+    /// </summary>
+    private async Task SeedDefaultAdminUserAsync(CancellationToken cancellationToken)
+    {
+        if (await context.Users.AnyAsync(cancellationToken))
+            return;
+
+        var accessCodeHash = await context.AppSettings
+            .Where(s => s.Key == AppSettingKeys.AccessCodeHash)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (accessCodeHash is null)
+            return;
+
+        var doctorName = await context.AppSettings
+            .Where(s => s.Key == AppSettingKeys.DoctorName)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        await context.Users.AddAsync(
+            User.Create(string.IsNullOrWhiteSpace(doctorName) ? "Администратор" : doctorName, UserRole.Admin, accessCodeHash),
+            cancellationToken);
     }
 
     private async Task SeedProcedureCategoriesAsync(CancellationToken cancellationToken)

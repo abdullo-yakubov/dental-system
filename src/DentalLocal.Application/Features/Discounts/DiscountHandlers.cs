@@ -1,5 +1,6 @@
 using DentalLocal.Application.Common;
 using DentalLocal.Domain.Entities;
+using DentalLocal.Domain.Enums;
 using DentalLocal.Domain.Repositories;
 using DentalLocal.Shared.Contracts.Discounts;
 using FluentValidation;
@@ -56,14 +57,32 @@ public sealed class ApplyDiscountCommandValidator : AbstractValidator<ApplyDisco
     }
 }
 
-public sealed class ApplyDiscountCommandHandler(IUnitOfWork unitOfWork)
+public sealed class ApplyDiscountCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser)
     : IRequestHandler<ApplyDiscountCommand, Result<DiscountHistoryDto>>
 {
+    /// <summary>Максимальный ручной процент скидки по роли без отдельного согласования (см. Agent C,
+    /// C3.2) — первое приближение, как и остальная стартовая матрица прав (см. PermissionPolicy),
+    /// подлежит уточнению с клиникой. Admin не ограничен намеренно (последняя инстанция согласования).</summary>
+    private static readonly Dictionary<UserRole, decimal> MaxPercentByRole = new()
+    {
+        [UserRole.Receptionist] = 10,
+        [UserRole.Doctor] = 20,
+    };
+
     public async Task<Result<DiscountHistoryDto>> Handle(ApplyDiscountCommand request, CancellationToken cancellationToken)
     {
         var patient = await unitOfWork.Patients.GetByIdAsync(request.PatientId, cancellationToken);
         if (patient is null)
             return Result.Failure<DiscountHistoryDto>(Error.NotFound("Patient.NotFound", "Пациент не найден."));
+
+        if (currentUser.Role is { } role
+            && MaxPercentByRole.TryGetValue(role, out var maxPercent)
+            && request.Percent > maxPercent)
+        {
+            return Result.Failure<DiscountHistoryDto>(Error.Forbidden(
+                "Discount.ExceedsRoleLimit",
+                $"Скидка {request.Percent}% превышает лимит вашей роли ({maxPercent}%). Обратитесь к администратору."));
+        }
 
         DiscountHistory discount;
         try

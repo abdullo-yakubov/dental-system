@@ -100,6 +100,9 @@ window.dentalOdontogram3d = (function () {
 
     const SELECTION_EMISSIVE = 0xfbbf24, SELECTION_INTENSITY = 0.55;
     const HOVER_EMISSIVE = 0x38bdf8, HOVER_INTENSITY = 0.35;
+    // "Запланировано" (план vs факт, ADR 010 доработка №4) — отдельный оттенок, ниже приоритетом,
+    // чем выбор/наведение, но виден на фоне обычного цвета статуса зуба.
+    const PLANNED_EMISSIVE = 0x8b5cf6, PLANNED_INTENSITY = 0.3;
     const RAYCAST_THROTTLE_MS = 70;
 
     function init(canvasId, dotNetRef, options) {
@@ -178,6 +181,7 @@ window.dentalOdontogram3d = (function () {
             statusMaterialCache: new Map(), // status -> Material (общий на статус, не на клик)
             statuses: new Map(),        // fdi -> status (текущее состояние для пересборки при setDentition)
             selection: new Set(),
+            planned: new Set(),
             hoverFdi: null,
             lastRaycastAt: 0,
             jawVisibility: { upper: true, lower: true },
@@ -421,6 +425,10 @@ window.dentalOdontogram3d = (function () {
                 mat.emissive = mat.emissive || new THREE.Color();
                 mat.emissive.set(HOVER_EMISSIVE);
                 mat.emissiveIntensity = HOVER_INTENSITY;
+            } else if (state.planned && state.planned.has(fdi)) {
+                mat.emissive = mat.emissive || new THREE.Color();
+                mat.emissive.set(PLANNED_EMISSIVE);
+                mat.emissiveIntensity = PLANNED_INTENSITY;
             } else {
                 const style = STATUS_STYLE[state.statuses.get(fdi)] || {};
                 mat.emissive = mat.emissive || new THREE.Color();
@@ -428,6 +436,17 @@ window.dentalOdontogram3d = (function () {
                 mat.emissiveIntensity = style.emissiveIntensity || 0;
             }
         }
+    }
+
+    // Помечает зубы с незавершёнными позициями плана лечения (план vs факт, ADR 010 доработка №4).
+    // Пустой/отсутствующий список — не показывать план (режим "факт").
+    function setPlanned(canvasId, fdiList) {
+        const state = scenes.get(canvasId);
+        if (!state) return;
+        whenLoaded(state, () => {
+            state.planned = new Set(fdiList || []);
+            applyHighlights(state);
+        });
     }
 
     function highlightTooth(canvasId, fdi, on) {
@@ -573,6 +592,6 @@ window.dentalOdontogram3d = (function () {
         init, dispose, resize,
         setDentition, setToothStatus, setStatusBatch,
         highlightTooth, focusTooth, setSelection, setView,
-        setJawVisibility, setGumVisibility
+        setJawVisibility, setGumVisibility, setPlanned
     };
 })();

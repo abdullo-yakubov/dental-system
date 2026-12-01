@@ -234,4 +234,38 @@
   <data name="Settings_TriggerBeforeUpdate" xml:space="preserve"><value>Before update</value></data>
   <data name="Settings_TriggerManual" xml:space="preserve"><value>Manual</value></data>
   <data name="Settings_TriggerBeforeRestore" xml:space="preserve"><value>Before restore</value></data>
+  <data name="Auth_ForceChangeTitle" xml:space="preserve"><value>You must change your access code</value></data>
+  <data name="Auth_ForceChangeSubtitle" xml:space="preserve"><value>You signed in with the default access code. Set a new one (at least {0} characters, no simple combinations) before continuing.</value></data>
+  <data name="Common_Saving" xml:space="preserve"><value>Saving...</value></data>
+  <data name="Notif_Title" xml:space="preserve"><value>Notifications</value></data>
+  <data name="Notif_Empty" xml:space="preserve"><value>No new notifications</value></data>
+  <data name="Notif_MarkAllRead" xml:space="preserve"><value>Mark all as read</value></data>
+  <data name="Notif_BackupStatus" xml:space="preserve"><value>Backup status: {0}</value></data>
+  <data name="Notif_LabOrderOverdue" xml:space="preserve"><value>Lab order overdue: {0}</value></data>
+  <data name="Notif_ReminderOverdue" xml:space="preserve"><value>Reminder overdue: {0}</value></data>
+  <data name="Notif_PatientBirthday" xml:space="preserve"><value>Patient birthday: {0}</value></data>
+  <data name="Notif_MaterialExpiring" xml:space="preserve"><value>Material "{0}" expiring soon: {1}</value></data>
+  <data name="Notif_WaitingListCandidate" xml:space="preserve"><value>Slot freed up — waiting list candidates available: {0}</value></data>
+  <data name="Auth_SelectUserTitle" xml:space="preserve"><value>Select employee</value></data>
+  <data name="Auth_SelectUserSubtitle" xml:space="preserve"><value>Tap your tile and enter your personal access code</value></data>
+  <data name="Auth_SelectUserConfirm" xml:space="preserve"><value>Continue</value></data>
+  <data name="Dashboard_OverdueReminders" xml:space="preserve"><value>Overdue reminders</value></data>
+  <data name="Dashboard_OverdueRemindersHint" xml:space="preserve"><value>Needs attention</value></data>
+  <data name="Patients_AllergyWarning" xml:space="preserve"><value>WARNING: patient has allergies: {0}</value></data>
+  <data name="Search_Placeholder" xml:space="preserve"><value>Search patient by name or phone... (Ctrl+K)</value></data>
+  <data name="Search_Hint" xml:space="preserve"><value>Start typing patient name or phone number</value></data>
+  <data name="Search_NoResults" xml:space="preserve"><value>No results found</value></data>
+  <data name="Nav_Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Page_Today_Title" xml:space="preserve"><value>Today</value></data>
+  <data name="Today_Empty" xml:space="preserve"><value>No visits scheduled for today</value></data>
+  <data name="Today_Debt" xml:space="preserve"><value>Debt</value></data>
+  <data name="Today_MarkArrived" xml:space="preserve"><value>Arrived</value></data>
+  <data name="Today_StatusPlanned" xml:space="preserve"><value>Planned</value></data>
+  <data name="Today_StatusArrived" xml:space="preserve"><value>Arrived</value></data>
+  <data name="Today_StatusCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="Today_StatusCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="Common_Call" xml:space="preserve"><value>Call</value></data>
+  <data name="Notif_BackupFailed" xml:space="preserve"><value>Scheduled backup failed: {0}</value></data>
+  <data name="Notif_FileIntegrityIssue" xml:space="preserve"><value>Patient files integrity check: {0} missing, {1} size mismatches</value></data>
+  <data name="Notif_LowStock" xml:space="preserve"><value>Material "{0}" running low: {1} {2} left</value></data>
 </root>

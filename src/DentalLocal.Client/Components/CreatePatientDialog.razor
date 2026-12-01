@@ -4,39 +4,27 @@
 @inject IDialogService DialogService
 @implements IAsyncDisposable
 
-<MudDialog>
-    <TitleContent>@(Patient == null ? "Новый пациент" : "Редактировать пациента")</TitleContent>
-    <DialogContent>
-        <MudForm @ref="_form" Model="this">
-            <MudTextField @bind-Value="_lastName" Label="Фамилия" Required="true" Class="mb-2" />
-            <MudTextField @bind-Value="_firstName" Label="Имя" Required="true" Class="mb-2" />
-            <MudTextField @bind-Value="_middleName" Label="Отчество" Class="mb-2" />
-            <MudSelect T="Gender" @bind-Value="_gender" Label="Пол" Class="mb-2">
-                <MudSelectItem Value="Gender.Male">Мужской</MudSelectItem>
-                <MudSelectItem Value="Gender.Female">Женский</MudSelectItem>
-            </MudSelect>
-            <MudDatePicker @bind-Date="_birthDate" Label="Дата рождения" Class="mb-2" />
-            <MudTextField @bind-Value="_phone" Label="Телефон" Required="true" Class="mb-2" />
-            <MudTextField @bind-Value="_address" Label="Адрес" Class="mb-2" />
-            <MudTextField @bind-Value="_allergies" Label="Аллергии" Lines="2" Class="mb-2" />
-            <MudTextField @bind-Value="_chronicDiseases" Label="Хронические заболевания" Lines="2" />
-        </MudForm>
-        @if (_errorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_errorMessage</MudAlert>
-        }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitAsync" Disabled="_isBusy">Сохранить</MudButton>
-    </DialogActions>
-</MudDialog>
+<DialogShell @ref="_shell" Title="@(Patient == null ? "Новый пациент" : "Редактировать пациента")"
+             IsBusy="_isBusy" ErrorMessage="_errorMessage" OnSave="SubmitAsync">
+    <MudTextField @bind-Value="_lastName" Label="Фамилия" Required="true" Class="mb-2" />
+    <MudTextField @bind-Value="_firstName" Label="Имя" Required="true" Class="mb-2" />
+    <MudTextField @bind-Value="_middleName" Label="Отчество" Class="mb-2" />
+    <MudSelect T="Gender" @bind-Value="_gender" Label="Пол" Class="mb-2">
+        <MudSelectItem Value="Gender.Male">Мужской</MudSelectItem>
+        <MudSelectItem Value="Gender.Female">Женский</MudSelectItem>
+    </MudSelect>
+    <MudDatePicker @bind-Date="_birthDate" Label="Дата рождения" Class="mb-2" />
+    <MudTextField @bind-Value="_phone" Label="Телефон" Required="true" Class="mb-2" />
+    <MudTextField @bind-Value="_address" Label="Адрес" Class="mb-2" />
+    <MudTextField @bind-Value="_allergies" Label="Аллергии" Lines="2" Class="mb-2" />
+    <MudTextField @bind-Value="_chronicDiseases" Label="Хронические заболевания" Lines="2" />
+</DialogShell>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public PatientDto? Patient { get; set; }
 
-    private MudForm? _form;
+    private DialogShell? _shell;
     private string _lastName = string.Empty;
     private string _firstName = string.Empty;
     private string? _middleName;
@@ -98,8 +86,6 @@
         return Drafts.SaveAsync(DraftKey, draft);
     }
 
-    private void Cancel() => MudDialog.Cancel();
-
     public async ValueTask DisposeAsync()
     {
         if (_autosaveTimer is not null)
@@ -134,8 +120,8 @@
 
     private async Task SubmitAsync()
     {
-        await _form!.Validate();
-        if (!_form.IsValid || _birthDate is null)
+        await _shell!.Form!.Validate();
+        if (!_shell.Form.IsValid || _birthDate is null)
         {
             _errorMessage = "Заполните обязательные поля.";
             return;

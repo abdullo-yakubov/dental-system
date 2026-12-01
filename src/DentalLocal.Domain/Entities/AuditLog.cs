@@ -10,6 +10,12 @@ public class AuditLog : Entity, IImmutableRecord
     public string? Entity { get; private set; }
     public Guid? EntityId { get; private set; }
 
+    /// <summary>Сотрудник, выполнивший действие (см. п. A2.6 плана аудита безопасности) — null для
+    /// действий без идентичности (станционный токен до выбора сотрудника, анонимные recovery-попытки).
+    /// Проставляется централизованно в DentalDbContext.SaveChangesAsync из ICurrentUser, а не в
+    /// каждом отдельном обработчике — см. <see cref="SetUserIdIfMissing"/>.</summary>
+    public Guid? UserId { get; private set; }
+
     /// <summary>Произвольные детали события в формате JSON (маппится на jsonb).</summary>
     public string? DetailsJson { get; private set; }
 
@@ -30,5 +36,15 @@ public class AuditLog : Entity, IImmutableRecord
             DetailsJson = detailsJson,
             OccurredAt = DateTimeOffset.UtcNow,
         };
+    }
+
+    /// <summary>Вызывается только из DentalDbContext.SaveChangesAsync — не проставляется в Create(),
+    /// потому что на момент создания записи в отдельных обработчиках ICurrentUser не всегда удобно
+    /// прокидывать (recovery-эндпоинты анонимны по определению), а сам факт «кто выполнил» одинаков
+    /// для всех записей аудита в рамках одного запроса.</summary>
+    public void SetUserIdIfMissing(Guid? userId)
+    {
+        if (UserId is null)
+            UserId = userId;
     }
 }

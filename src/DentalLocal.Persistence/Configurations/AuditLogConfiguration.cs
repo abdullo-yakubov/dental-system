@@ -19,5 +19,9 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.HasIndex(a => a.OccurredAt);
         builder.HasIndex(a => a.Action);
+
+        // === AGENT A ===
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(a => a.UserId);
     }
 }

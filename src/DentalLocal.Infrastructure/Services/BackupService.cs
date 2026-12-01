@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using DentalLocal.Application.Common;
+using DentalLocal.Domain.Common;
 using DentalLocal.Domain.Entities;
 using DentalLocal.Domain.Enums;
 using DentalLocal.Domain.Repositories;
@@ -129,18 +131,8 @@ public class BackupService : IBackupService
         return dict;
     }
 
-    public async Task<string> CreateBackupAsync(string pin, string? note = null, CancellationToken cancellationToken = default)
+    public async Task<string> CreateBackupAsync(string pin, BackupTrigger trigger, string? note = null, CancellationToken cancellationToken = default)
     {
-        var trigger = BackupTrigger.Manual;
-        if (note != null && note.Contains("auto", StringComparison.OrdinalIgnoreCase))
-        {
-            trigger = BackupTrigger.DailyAuto;
-        }
-        else if (note != null && note.Contains("restore", StringComparison.OrdinalIgnoreCase))
-        {
-            trigger = BackupTrigger.BeforeRestore;
-        }
-
         var folderName = trigger == BackupTrigger.DailyAuto ? "daily" : (trigger == BackupTrigger.BeforeRestore ? "pre-update" : "manual");
         var backupsDir = Path.Combine(_rootDir, "Backups", folderName);
         Directory.CreateDirectory(backupsDir);
@@ -207,6 +199,16 @@ public class BackupService : IBackupService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation("Database backup '{FileName}' created successfully.", fileName);
+
+            // 5. Вторая копия на внешний путь + ретенция (см. п. A3.3 плана аудита безопасности) —
+            // только для ночных автобэкапов: ручные/pre-update бэкапы уже дублируются локальной
+            // safety-копией при следующем restore, второй внешний носитель нужен именно для
+            // регулярной ротации.
+            if (trigger == BackupTrigger.DailyAuto)
+            {
+                await MirrorBackupAndApplyRetentionAsync(absolutePath, absolutePath + ".sha256", cancellationToken);
+            }
+
             return relativePath;
         }
         finally
@@ -221,17 +223,33 @@ public class BackupService : IBackupService
     public async Task RestoreBackupAsync(string pin, string backupFileName, CancellationToken cancellationToken = default)
     {
         // 1. Locate backup
-        var relativePath = backupFileName;
-        var absolutePath = Path.IsPathRooted(backupFileName) ? backupFileName : Path.Combine(_rootDir, relativePath);
+        var absolutePath = BackupPathPolicy.Resolve(_rootDir, backupFileName);
 
         if (!File.Exists(absolutePath))
         {
             throw new FileNotFoundException($"Backup file not found: {absolutePath}");
         }
 
+        var pgRestoreExe = Path.Combine(_pgsqlPath, "bin", "pg_restore.exe");
+        if (!File.Exists(pgRestoreExe))
+            throw new FileNotFoundException($"pg_restore.exe not found at {pgRestoreExe}");
+
+        var checksumPath = absolutePath + ".sha256";
+        if (File.Exists(checksumPath))
+        {
+            if (!await ValidateBackupIntegrityAsync(backupFileName, cancellationToken))
+                throw new CryptographicException("Резервная копия не прошла проверку целостности.");
+        }
+        else
+        {
+            // Старые AES-CBC копии создавались до появления sidecar SHA-256. Их подлинность
+            // проверяется ниже при расшифровке; не отбрасываем такие копии до этой проверки.
+            _logger.LogWarning("Backup '{FileName}' has no SHA-256 sidecar; relying on decryption integrity for legacy format.", backupFileName);
+        }
+
         // 2. Safety Backup
         _logger.LogInformation("Creating safety backup before restoring '{FileName}'...", backupFileName);
-        await CreateBackupAsync(pin, $"Safety backup before restoring {Path.GetFileName(backupFileName)}", cancellationToken);
+        await CreateBackupAsync(pin, BackupTrigger.BeforeRestore, $"Safety backup before restoring {Path.GetFileName(backupFileName)}", cancellationToken);
 
         var tempRawFile = Path.Combine(_rootDir, "Temp", $"decrypted_{Guid.NewGuid()}.tmp");
         Directory.CreateDirectory(Path.GetDirectoryName(tempRawFile)!);
@@ -278,12 +296,6 @@ public class BackupService : IBackupService
             // 5. Restore DB using pg_restore. --clean --if-exists — на случай, если в целевой БД
             // (созданной заново на шаге 4) уже есть объекты; --if-exists подавляет предупреждения,
             // если чистить нечего.
-            var pgRestoreExe = Path.Combine(_pgsqlPath, "bin", "pg_restore.exe");
-            if (!File.Exists(pgRestoreExe))
-            {
-                throw new FileNotFoundException($"pg_restore.exe not found at {pgRestoreExe}");
-            }
-
             _logger.LogInformation("Running pg_restore onto database '{Database}'...", _dbName);
             var args = $"-h 127.0.0.1 -p {_port} -U {_username} -d {_dbName} -v --clean --if-exists \"{tempRawFile}\"";
             var processInfo = new ProcessStartInfo
@@ -306,8 +318,7 @@ public class BackupService : IBackupService
             var stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
             await process.WaitForExitAsync(cancellationToken);
 
-            // Note: pg_restore might exit with code 1 for minor warnings, but we check standard error or expect 0
-            if (process.ExitCode != 0 && process.ExitCode != 1)
+            if (process.ExitCode != 0)
             {
                 throw new InvalidOperationException($"pg_restore failed with exit code {process.ExitCode}: {stderr}");
             }
@@ -339,7 +350,15 @@ public class BackupService : IBackupService
 
     public async Task<bool> ValidateBackupIntegrityAsync(string backupFileName, CancellationToken cancellationToken = default)
     {
-        var absolutePath = Path.IsPathRooted(backupFileName) ? backupFileName : Path.Combine(_rootDir, backupFileName);
+        string absolutePath;
+        try
+        {
+            absolutePath = BackupPathPolicy.Resolve(_rootDir, backupFileName);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
         if (!File.Exists(absolutePath)) return false;
 
         var sha256File = absolutePath + ".sha256";
@@ -440,7 +459,56 @@ public class BackupService : IBackupService
         return output.ToArray();
     }
 
-    private async Task RecreateDatabaseAsync(CancellationToken cancellationToken)
+    private Task RecreateDatabaseAsync(CancellationToken cancellationToken) => RecreateDatabaseAsync(_dbName, cancellationToken);
+
+    private async Task RecreateDatabaseAsync(string dbName, CancellationToken cancellationToken)
+    {
+        using var conn = await OpenSystemConnectionAsync(cancellationToken);
+
+        // Terminate other active sessions
+        var terminateQuery = $@"
+            SELECT pg_terminate_backend(pg_stat_activity.pid)
+            FROM pg_stat_activity
+            WHERE pg_stat_activity.datname = @dbName
+              AND pid <> pg_backend_pid();";
+
+        using (var cmd = new NpgsqlCommand(terminateQuery, conn))
+        {
+            cmd.Parameters.AddWithValue("dbName", dbName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // Drop
+        using (var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{dbName}\"", conn))
+        {
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // Create
+        using (var cmd = new NpgsqlCommand($"CREATE DATABASE \"{dbName}\" OWNER = \"{_username}\"", conn))
+        {
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    // === AGENT A ===
+    private async Task DropDatabaseIfExistsAsync(string dbName, CancellationToken cancellationToken)
+    {
+        using var conn = await OpenSystemConnectionAsync(cancellationToken);
+
+        using (var cmd = new NpgsqlCommand(
+            "SELECT pg_terminate_backend(pg_stat_activity.pid) FROM pg_stat_activity " +
+            "WHERE pg_stat_activity.datname = @dbName AND pid <> pg_backend_pid();", conn))
+        {
+            cmd.Parameters.AddWithValue("dbName", dbName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        using var dropCmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{dbName}\"", conn);
+        await dropCmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private async Task<NpgsqlConnection> OpenSystemConnectionAsync(CancellationToken cancellationToken)
     {
         var connectionString = _configuration.GetConnectionString("Default") ?? string.Empty;
         var connParams = ParseConnectionString(connectionString);
@@ -452,32 +520,200 @@ public class BackupService : IBackupService
             sysConnStrBuilder[k] = v;
         }
 
-        using var conn = new NpgsqlConnection(sysConnStrBuilder.ConnectionString);
+        var conn = new NpgsqlConnection(sysConnStrBuilder.ConnectionString);
         await conn.OpenAsync(cancellationToken);
+        return conn;
+    }
 
-        // Terminate other active sessions
-        var terminateQuery = $@"
-            SELECT pg_terminate_backend(pg_stat_activity.pid)
-            FROM pg_stat_activity
-            WHERE pg_stat_activity.datname = @dbName
-              AND pid <> pg_backend_pid();";
-
-        using (var cmd = new NpgsqlCommand(terminateQuery, conn))
+    /// <summary>
+    /// Еженедельное восстановление последнего автобэкапа во временную (полностью изолированную от
+    /// прод-БД) базу — «бэкап, который ни разу не восстанавливали, бэкапом не считается» (см. п. A3.2
+    /// плана аудита безопасности). Временная БД удаляется в любом случае, успех/провал пишется в тот
+    /// же BackupRecord.
+    /// </summary>
+    public async Task<bool> TestRestoreLatestAutoBackupAsync(CancellationToken cancellationToken = default)
+    {
+        var record = await _unitOfWork.BackupRecords.GetLatestValidByTriggerAsync(BackupTrigger.DailyAuto, cancellationToken);
+        if (record is null)
         {
-            cmd.Parameters.AddWithValue("dbName", _dbName);
-            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            _logger.LogWarning("Test-restore: нет ни одного валидного автобэкапа для проверки.");
+            return false;
         }
 
-        // Drop
-        using (var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_dbName}\"", conn))
+        var absolutePath = Path.IsPathRooted(record.FilePath) ? record.FilePath : Path.Combine(_rootDir, record.FilePath);
+        if (!File.Exists(absolutePath))
         {
-            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            _logger.LogWarning("Test-restore: файл бэкапа отсутствует на диске: {Path}", absolutePath);
+            record.MarkTestRestore(false, DateTimeOffset.UtcNow);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return false;
         }
 
-        // Create
-        using (var cmd = new NpgsqlCommand($"CREATE DATABASE \"{_dbName}\" OWNER = \"{_username}\"", conn))
+        var testDbName = $"{_dbName}_test_restore";
+        var tempRawFile = Path.Combine(_rootDir, "Temp", $"testrestore_{Guid.NewGuid()}.tmp");
+        Directory.CreateDirectory(Path.GetDirectoryName(tempRawFile)!);
+
+        var succeeded = false;
+        try
         {
-            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            byte[] fileBytes = await File.ReadAllBytesAsync(absolutePath, cancellationToken);
+            var isNewFormat = fileBytes.Length >= FormatMagic.Length && fileBytes.AsSpan(0, FormatMagic.Length).SequenceEqual(FormatMagic);
+            var password = isNewFormat ? GetAutoBackupPassword() : LegacyAutoBackupPassword;
+            var plaintext = isNewFormat ? DecryptBytesNewFormat(fileBytes, password) : DecryptBytesLegacyFormat(fileBytes, password);
+            await File.WriteAllBytesAsync(tempRawFile, plaintext, cancellationToken);
+
+            NpgsqlConnection.ClearAllPools();
+            await RecreateDatabaseAsync(testDbName, cancellationToken);
+
+            var pgRestoreExe = Path.Combine(_pgsqlPath, "bin", "pg_restore.exe");
+            var args = $"-h 127.0.0.1 -p {_port} -U {_username} -d {testDbName} -v --clean --if-exists \"{tempRawFile}\"";
+            var processInfo = new ProcessStartInfo
+            {
+                FileName = pgRestoreExe,
+                Arguments = args,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            processInfo.EnvironmentVariables["PGPASSWORD"] = _password;
+
+            using var process = Process.Start(processInfo)
+                ?? throw new InvalidOperationException("Failed to start pg_restore process for test-restore.");
+            var stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
+
+            if (process.ExitCode != 0 && process.ExitCode != 1)
+                throw new InvalidOperationException($"pg_restore (test-restore) failed with exit code {process.ExitCode}: {stderr}");
+
+            // Восстановление без ошибок pg_restore само по себе не доказательство целостности —
+            // проверяем, что таблица миграций реально появилась и не пуста.
+            var connParams = ParseConnectionString(_configuration.GetConnectionString("Default") ?? string.Empty);
+            connParams["Database"] = testDbName;
+            var verifyConnStrBuilder = new NpgsqlConnectionStringBuilder();
+            foreach (var (k, v) in connParams) verifyConnStrBuilder[k] = v;
+
+            await using var verifyConn = new NpgsqlConnection(verifyConnStrBuilder.ConnectionString);
+            await verifyConn.OpenAsync(cancellationToken);
+            await using var verifyCmd = new NpgsqlCommand(
+                "SELECT COUNT(*) FROM dental.\"__ef_migrations_history\"", verifyConn);
+            var appliedMigrations = (long)(await verifyCmd.ExecuteScalarAsync(cancellationToken))!;
+
+            succeeded = appliedMigrations > 0;
+            if (succeeded)
+                _logger.LogInformation("Test-restore автобэкапа '{FileName}' прошёл успешно.", record.FileName);
+            else
+                _logger.LogWarning("Test-restore автобэкапа '{FileName}': восстановленная БД пуста.", record.FileName);
         }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Test-restore автобэкапа '{FileName}' провалился.", record.FileName);
+            succeeded = false;
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+
+            if (File.Exists(tempRawFile))
+                File.Delete(tempRawFile);
+
+            try
+            {
+                await DropDatabaseIfExistsAsync(testDbName, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Не удалось удалить временную БД test-restore '{Database}'.", testDbName);
+            }
+        }
+
+        record.MarkTestRestore(succeeded, DateTimeOffset.UtcNow);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return succeeded;
+    }
+
+    /// <summary>
+    /// Копия файла бэкапа на внешний путь (флешка/сетевая папка, см. AppSettingKeys.BackupMirrorPath)
+    /// + ретенция по схеме "дед-отец-внук" (7 дневных/4 недельных/12 месячных, см. п. A3.3 плана
+    /// аудита безопасности). Путь недоступен (флешка не воткнута) — просто предупреждение в лог,
+    /// не должно ронять сам бэкап: основная копия уже сохранена локально к моменту вызова.
+    /// </summary>
+    private async Task MirrorBackupAndApplyRetentionAsync(string sourceFilePath, string sourceHashPath, CancellationToken cancellationToken)
+    {
+        var mirrorPathSetting = await _unitOfWork.AppSettings.GetAsync(AppSettingKeys.BackupMirrorPath, cancellationToken);
+        var mirrorPath = mirrorPathSetting?.Value;
+        if (string.IsNullOrWhiteSpace(mirrorPath))
+            return;
+
+        try
+        {
+            if (!Directory.Exists(mirrorPath))
+            {
+                _logger.LogWarning("Путь второй копии бэкапов '{Path}' недоступен — пропускаем зеркалирование.", mirrorPath);
+                return;
+            }
+
+            var destFile = Path.Combine(mirrorPath, Path.GetFileName(sourceFilePath));
+            var destHash = Path.Combine(mirrorPath, Path.GetFileName(sourceHashPath));
+            File.Copy(sourceFilePath, destFile, overwrite: true);
+            if (File.Exists(sourceHashPath))
+                File.Copy(sourceHashPath, destHash, overwrite: true);
+
+            _logger.LogInformation("Бэкап скопирован на внешний путь: {Path}", destFile);
+
+            ApplyGfsRetention(mirrorPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось скопировать бэкап на внешний путь '{Path}'.", mirrorPath);
+        }
+    }
+
+    /// <summary>Ретенция "дед-отец-внук": держим последние 7 дневных, 4 недельных (по одному
+    /// сохранённому за неделю среди файлов старше 7 дней) и 12 месячных (по одному за месяц среди
+    /// файлов старше ~5 недель) бэкапов; остальное — автоудаление.</summary>
+    private void ApplyGfsRetention(string directory)
+    {
+        var files = Directory.EnumerateFiles(directory, "backup_*.backup")
+            .Select(path => (Path: path, CreatedAt: File.GetCreationTimeUtc(path)))
+            .OrderByDescending(f => f.CreatedAt)
+            .ToList();
+
+        var keep = new HashSet<string>();
+
+        foreach (var f in files.Take(7))
+            keep.Add(f.Path);
+
+        var olderThanWeek = files.Where(f => f.CreatedAt < DateTime.UtcNow.AddDays(-7));
+        foreach (var weeklyGroup in olderThanWeek.GroupBy(f => ISOWeek.GetWeekOfYear(f.CreatedAt) + f.CreatedAt.Year * 100).Take(4))
+            keep.Add(weeklyGroup.OrderByDescending(f => f.CreatedAt).First().Path);
+
+        var olderThanFiveWeeks = files.Where(f => f.CreatedAt < DateTime.UtcNow.AddDays(-35));
+        foreach (var monthlyGroup in olderThanFiveWeeks.GroupBy(f => f.CreatedAt.Year * 100 + f.CreatedAt.Month).Take(12))
+            keep.Add(monthlyGroup.OrderByDescending(f => f.CreatedAt).First().Path);
+
+        var deletedCount = 0;
+        foreach (var f in files)
+        {
+            if (keep.Contains(f.Path))
+                continue;
+
+            try
+            {
+                File.Delete(f.Path);
+                var hashPath = f.Path + ".sha256";
+                if (File.Exists(hashPath))
+                    File.Delete(hashPath);
+                deletedCount++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Не удалось удалить устаревшую копию бэкапа {Path} по ретенции.", f.Path);
+            }
+        }
+
+        if (deletedCount > 0)
+            _logger.LogInformation("Ретенция второй копии бэкапов: удалено {Count} устаревших файлов из {Dir}.", deletedCount, directory);
     }
 }

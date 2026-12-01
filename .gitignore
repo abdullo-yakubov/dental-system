@@ -25,3 +25,5 @@ Database/pgsql/
 installer/build/
 installer/output/
 *.log
+.claude/
+.playwright-mcp/

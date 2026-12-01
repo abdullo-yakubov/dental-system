@@ -33,7 +33,7 @@ public static class AuthEndpoints
             return result.IsSuccess
                 ? Results.Ok(new GenerateRecoveryCodeResponse(result.Value))
                 : result.ToApiResult();
-        });
+        }).RequireRateLimiting(RateLimiterPolicies.Recovery);
 
         // Без Bearer-токена (см. BearerAuthMiddleware.AnonymousPaths) — по определению вызывается,
         // когда пользователь забыл PIN и войти не может.
@@ -41,7 +41,20 @@ public static class AuthEndpoints
         {
             var result = await sender.Send(new ResetAccessCodeWithRecoveryCommand(request.RecoveryCode, request.NewCode), ct);
             return result.ToApiResult();
+        }).RequireRateLimiting(RateLimiterPolicies.Recovery);
+
+        // === AGENT A ===
+        group.MapGet(ApiRoutes.Auth.ActiveUsers, async (ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new GetActiveUsersQuery(), ct);
+            return result.ToApiResult();
         });
+
+        group.MapPost(ApiRoutes.Auth.SelectUser, async (SelectUserRequest request, ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new SelectUserCommand(request.UserId, request.PersonalPin), ct);
+            return result.ToApiResult();
+        }).RequireRateLimiting(RateLimiterPolicies.Login);
     }
 }
 

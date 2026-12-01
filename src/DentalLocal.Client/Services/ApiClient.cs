@@ -20,6 +20,7 @@ using DentalLocal.Shared.Contracts.Prescriptions;
 using DentalLocal.Shared.Contracts.Warranties;
 using DentalLocal.Shared.Contracts.DoctorSchedule;
 using DentalLocal.Shared.Contracts.Jobs;
+using DentalLocal.Shared.Contracts.Notifications;
 using DentalLocal.Shared.Enums;
 
 namespace DentalLocal.Client.Services;
@@ -44,6 +45,25 @@ public sealed class ApiClient(HttpClient http, IHttpClientFactory httpClientFact
 
     public Task ChangeAccessCodeAsync(string oldCode, string newCode, CancellationToken ct = default) =>
         SendVoidAsync(() => http.PostAsJsonAsync(ApiRoutes.Auth.ChangeCode, new ChangeAccessCodeRequest(oldCode, newCode), ct));
+
+    // === AGENT A ===
+    public Task<IReadOnlyList<UserTileDto>> GetActiveUsersAsync(CancellationToken ct = default) =>
+        SendAsync<IReadOnlyList<UserTileDto>>(() => http.GetAsync(ApiRoutes.Auth.ActiveUsers, ct));
+
+    public Task<SelectUserResponse> SelectUserAsync(Guid userId, string personalPin, CancellationToken ct = default) =>
+        SendAsync<SelectUserResponse>(() => http.PostAsJsonAsync(ApiRoutes.Auth.SelectUser, new SelectUserRequest(userId, personalPin), ct));
+
+    public Task<IReadOnlyList<UserTileDto>> GetAllUsersAsync(CancellationToken ct = default) =>
+        SendAsync<IReadOnlyList<UserTileDto>>(() => http.GetAsync(ApiRoutes.Users.Base, ct));
+
+    public Task<UserTileDto> CreateUserAsync(string fullName, UserRole role, string initialPin, CancellationToken ct = default) =>
+        SendAsync<UserTileDto>(() => http.PostAsJsonAsync(ApiRoutes.Users.Base, new CreateUserRequest(fullName, role, initialPin), ct));
+
+    public Task SetUserActiveAsync(Guid userId, bool isActive, CancellationToken ct = default) =>
+        SendVoidAsync(() => http.PostAsJsonAsync($"{ApiRoutes.Users.Base}/{userId}/active", new SetUserActiveRequest(isActive), ct));
+
+    public Task ResetUserPinAsync(Guid userId, string newPin, CancellationToken ct = default) =>
+        SendVoidAsync(() => http.PostAsJsonAsync($"{ApiRoutes.Users.Base}/{userId}/reset-pin", new ResetUserPinRequest(newPin), ct));
 
     // ── Patients ─────────────────────────────────────────────────────────────
 
@@ -281,11 +301,20 @@ public sealed class ApiClient(HttpClient http, IHttpClientFactory httpClientFact
     public Task<ToothStateDto> UpdateToothAsync(Guid patientId, short toothNumber, UpdateToothRequest request, CancellationToken ct = default) =>
         SendAsync<ToothStateDto>(() => http.PutAsJsonAsync($"{ApiRoutes.Patients.Base}/{patientId}/teeth/{toothNumber}", request, ct));
 
-    public Task<ToothSurfaceHistoryDto> AddToothSurfaceRecordAsync(Guid patientId, short toothNumber, AddToothSurfaceRecordRequest request, CancellationToken ct = default) =>
-        SendAsync<ToothSurfaceHistoryDto>(() => http.PostAsJsonAsync($"{ApiRoutes.Patients.Base}/{patientId}/teeth/{toothNumber}/surfaces", request, ct));
+    public Task<IReadOnlyList<ToothSurfaceHistoryDto>> AddToothSurfaceRecordAsync(Guid patientId, short toothNumber, AddToothSurfaceRecordRequest request, CancellationToken ct = default) =>
+        SendAsync<IReadOnlyList<ToothSurfaceHistoryDto>>(() => http.PostAsJsonAsync($"{ApiRoutes.Patients.Base}/{patientId}/teeth/{toothNumber}/surfaces", request, ct));
 
     public Task<IReadOnlyList<ToothTimelineEntryDto>> GetToothSurfaceHistoryAsync(Guid patientId, short toothNumber, CancellationToken ct = default) =>
         SendAsync<IReadOnlyList<ToothTimelineEntryDto>>(() => http.GetAsync($"{ApiRoutes.Patients.Base}/{patientId}/teeth/{toothNumber}/surface-history", ct));
+
+    public Task<SaveToothTreatmentResultDto> SaveToothTreatmentAsync(Guid patientId, short toothNumber, SaveToothTreatmentRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveToothTreatmentResultDto>(() => http.PostAsJsonAsync($"{ApiRoutes.Patients.Base}/{patientId}/teeth/{toothNumber}/treatment", request, ct));
+
+    public Task DeleteToothSurfaceRecordAsync(Guid recordId, CancellationToken ct = default) =>
+        SendVoidAsync(() => http.DeleteAsync($"{ApiRoutes.Teeth.SurfaceRecords}/{recordId}", ct));
+
+    public Task RestoreToothSurfaceRecordAsync(Guid recordId, CancellationToken ct = default) =>
+        SendVoidAsync(() => http.PostAsync($"{ApiRoutes.Teeth.SurfaceRecords}/{recordId}/restore", null, ct));
 
     public Task<IReadOnlyList<IcdCodeDto>> SearchIcd10Async(string? search, CancellationToken ct = default) =>
         SendAsync<IReadOnlyList<IcdCodeDto>>(() => http.GetAsync($"{ApiRoutes.Icd.Icd10}?search={Uri.EscapeDataString(search ?? string.Empty)}", ct));
@@ -462,6 +491,25 @@ public sealed class ApiClient(HttpClient http, IHttpClientFactory httpClientFact
 
         return SendAsync<ProfitStatsDto>(() => http.GetAsync($"{ApiRoutes.Analytics.Base}/profit{query}", ct));
     }
+
+    // ── Reminders ────────────────────────────────────────────────────────────
+
+    public Task<int> GetOverdueReminderCountAsync(CancellationToken ct = default) =>
+        SendAsync<int>(() => http.GetAsync($"{ApiRoutes.Reminders.Base}/overdue-count", ct));
+
+    // ── Notifications ────────────────────────────────────────────────────────
+
+    public Task<NotificationsFeedDto> GetNotificationsAsync(DateTimeOffset? since = null, CancellationToken ct = default)
+    {
+        var query = since is null ? "" : $"?since={Uri.EscapeDataString(since.Value.ToString("O"))}";
+        return SendAsync<NotificationsFeedDto>(() => http.GetAsync($"{ApiRoutes.Notifications.Base}{query}", ct));
+    }
+
+    public Task MarkNotificationReadAsync(Guid id, CancellationToken ct = default) =>
+        SendVoidAsync(() => http.PostAsync($"{ApiRoutes.Notifications.Base}/{id}/read", null, ct));
+
+    public Task MarkAllNotificationsReadAsync(CancellationToken ct = default) =>
+        SendVoidAsync(() => http.PostAsync($"{ApiRoutes.Notifications.Base}/read-all", null, ct));
 
     private static async Task<T> SendAsync<T>(Func<Task<HttpResponseMessage>> send)
     {

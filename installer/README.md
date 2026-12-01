@@ -51,10 +51,24 @@ ISCC installer\DentalLocal.iss /DAppVersion=1.0.0
 (база, вложения, бэкапы)?» с вариантом по умолчанию «Нет» — при «Да» дополнительно удаляются
 `Database/data`, `Data` и `Backups`.
 
+## Пароль базы данных генерируется при установке
+
+`appsettings.json` в publish-выводе Server по-прежнему содержит placeholder
+`Password=CHANGE_ME` (используется только для `dotnet run` в разработке). При установке
+`[Code]`-секция `DentalLocal.iss` (`WriteProductionConnectionStringIfMissing`) генерирует
+случайный 24-символьный пароль и пишет `{app}\appsettings.Production.json` с реальной строкой
+подключения — ASP.NET Core грузит этот файл поверх `appsettings.json` автоматически
+(`ASPNETCORE_ENVIRONMENT` по умолчанию `Production`, Launcher его не переопределяет).
+`PostgresBootstrapService` инициализирует `initdb` этим же паролем через `--auth-local=scram-sha-256`
+(до раунда A1.1 было `--auth-local=trust`, при котором Postgres пароль вообще не проверял) — то есть
+подключиться к БД со старым `CHANGE_ME` после установки уже нельзя.
+
+При обновлении поверх существующей установки файл не перезаписывается (иначе конфиг разошёлся бы
+с паролем, уже сохранённым в `Database\data` при первом `initdb`).
+
 ## Известные ограничения
 
 - Скрипт не подписывает `.exe` (code signing) — сертификат у заказчика не запрашивался.
-- `appsettings.json` в publish-выводе Server содержит дефолтную строку подключения
-  (`Database=dental;Username=dental;Password=CHANGE_ME`, порт 5544) — она уже согласована с
-  дефолтными параметрами `PostgresBootstrapService`, менять вручную не требуется для локальной
-  однопользовательской установки.
+- Генератор пароля в Pascal Script (`Random`, сидируется `Randomize` от системных часов) — не
+  криптографический ГПСЧ, но это одноразовый локальный секрет для встроенного Postgres на машине,
+  доступ к которой и так означает физическую компрометацию — этого достаточно для defense-in-depth.

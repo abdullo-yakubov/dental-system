@@ -52,3 +52,18 @@ public sealed class CreateReminderCommandHandler(IUnitOfWork unitOfWork, IMapper
         return Result.Success(mapper.Map<ReminderDto>(reminder));
     }
 }
+
+// ---------------------------------------------------------------------------
+
+/// <summary>Бейдж «просрочено N» на дашборде (см. Agent C, C2.5).</summary>
+public sealed record GetOverdueReminderCountQuery : IQuery<int>;
+
+public sealed class GetOverdueReminderCountQueryHandler(IUnitOfWork unitOfWork)
+    : IRequestHandler<GetOverdueReminderCountQuery, Result<int>>
+{
+    public async Task<Result<int>> Handle(GetOverdueReminderCountQuery request, CancellationToken cancellationToken)
+    {
+        var overdue = await unitOfWork.Reminders.GetOverdueAsync(DateTimeOffset.UtcNow, cancellationToken);
+        return Result.Success(overdue.Count);
+    }
+}

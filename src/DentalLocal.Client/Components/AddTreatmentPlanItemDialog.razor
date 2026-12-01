@@ -1,33 +1,17 @@
 @inject ApiClient Api
 @inject ISnackbar Snackbar
 
-<MudDialog>
-    <TitleContent>Добавить позицию плана</TitleContent>
-    <DialogContent>
-        <MudForm @ref="_form">
-            <MudSelect T="Guid" @bind-Value="_procedureId" Label="Процедура" Required="true" Class="mb-3">
-                @foreach (var procedure in Procedures.Where(p => p.IsActive))
-                {
-                    <MudSelectItem Value="procedure.Id">@procedure.Name (@procedure.Price.ToString("N0") сомони)</MudSelectItem>
-                }
-            </MudSelect>
-
-            <MudNumericField T="short?" @bind-Value="_toothNumber" Label="Зуб (FDI, необязательно)" Dense="true" Class="mb-3" />
-            <MudNumericField T="decimal" @bind-Value="_estimatedPrice" Label="Ориентировочная цена (сомони)" Required="true" Min="0" Format="N0" Class="mb-3" />
-        </MudForm>
-
-        @if (_errorMessage is not null)
+<DialogShell @ref="_shell" Title="Добавить позицию плана" SaveText="Добавить" IsBusy="_isBusy" ErrorMessage="_errorMessage" OnSave="SubmitAsync">
+    <MudSelect T="Guid" @bind-Value="_procedureId" Label="Процедура" Required="true" Class="mb-3">
+        @foreach (var procedure in Procedures.Where(p => p.IsActive))
         {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_errorMessage</MudAlert>
+            <MudSelectItem Value="procedure.Id">@procedure.Name (@procedure.Price.ToString("N0") сомони)</MudSelectItem>
         }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Отмена</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitAsync" Disabled="_isBusy">
-            @(_isBusy ? "Сохранение..." : "Добавить")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+    </MudSelect>
+
+    <MudNumericField T="short?" @bind-Value="_toothNumber" Label="Зуб (FDI, необязательно)" Dense="true" Class="mb-3" />
+    <MudNumericField T="decimal" @bind-Value="_estimatedPrice" Label="Ориентировочная цена (сомони)" Required="true" Min="0" Format="N0" Class="mb-3" />
+</DialogShell>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
@@ -35,7 +19,7 @@
     [Parameter] public List<ProcedureDto> Procedures { get; set; } = [];
     [Parameter] public int NextOrderIndex { get; set; }
 
-    private MudForm? _form;
+    private DialogShell? _shell;
     private Guid _procedureId;
     private short? _toothNumber;
     private decimal _estimatedPrice;
@@ -52,12 +36,10 @@
         }
     }
 
-    private void Cancel() => MudDialog.Cancel();
-
     private async Task SubmitAsync()
     {
-        await _form!.Validate();
-        if (!_form.IsValid || _procedureId == Guid.Empty) return;
+        await _shell!.Form!.Validate();
+        if (!_shell.Form.IsValid || _procedureId == Guid.Empty) return;
 
         _isBusy = true;
         _errorMessage = null;

@@ -107,7 +107,7 @@
         try
         {
             var response = await Api.LoginAsync(_code);
-            AuthState.SetSession(response.Token, response.ExpiresAt);
+            AuthState.SetSession(response.Token, response.ExpiresAt, response.MustChangeCode);
             Navigation.NavigateTo("/", forceLoad: false);
         }
         catch (ApiException ex) when (ex.StatusCode == 403)

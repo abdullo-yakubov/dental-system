@@ -28,6 +28,13 @@ public interface IUnitOfWork
     IWarrantyRepository Warranties { get; }
     IClinicScheduleRepository ClinicSchedules { get; }
     IDoctorScheduleRepository DoctorSchedules { get; }
+    INotificationRepository Notifications { get; }
+    IProcedureMaterialNormRepository ProcedureMaterialNorms { get; }
+    ICashShiftRepository CashShifts { get; }
+
+    // === AGENT A ===
+    IUserRepository Users { get; }
+    IMaintenanceStateRepository MaintenanceState { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

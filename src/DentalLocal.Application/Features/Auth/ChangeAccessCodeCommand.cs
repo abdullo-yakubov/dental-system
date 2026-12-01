@@ -18,7 +18,9 @@ public sealed class ChangeAccessCodeCommandValidator : AbstractValidator<ChangeA
         RuleFor(x => x.NewCode)
             .NotEmpty().WithMessage("Введите новый код доступа.")
             .MinimumLength(DentalConstants.MinAccessCodeLength)
-            .WithMessage($"Новый код доступа должен содержать не менее {DentalConstants.MinAccessCodeLength} символов.");
+            .WithMessage($"Новый код доступа должен содержать не менее {DentalConstants.MinAccessCodeLength} символов.")
+            .Must(code => !AccessCodePolicy.IsWeak(code))
+            .WithMessage("Этот код доступа слишком простой (повторяющиеся или последовательные цифры). Выберите другой.");
     }
 }
 
@@ -31,7 +33,15 @@ public sealed class ChangeAccessCodeCommandHandler(IUnitOfWork unitOfWork) : IRe
         if (setting?.Value is null || !PasswordHasher.Verify(request.OldCode, setting.Value))
             return Result.Failure(Error.Validation("Auth.InvalidCode", "Текущий код доступа введён неверно."));
 
-        await unitOfWork.AppSettings.UpsertAsync(AppSettingKeys.AccessCodeHash, PasswordHasher.Hash(request.NewCode), cancellationToken);
+        var oldPinHash = setting.Value;
+        var newPinHash = PasswordHasher.Hash(request.NewCode);
+
+        await unitOfWork.AppSettings.UpsertAsync(AppSettingKeys.AccessCodeHash, newPinHash, cancellationToken);
+
+        var usersSharingOldPin = await unitOfWork.Users.GetByPinHashAsync(oldPinHash, cancellationToken);
+        foreach (var user in usersSharingOldPin)
+            user.SetPinHash(newPinHash);
+
         await unitOfWork.AuditLogs.AddAsync(AuditLog.Create("SETTINGS_CHANGED", "AppSetting", null, "{\"key\":\"access_code_hash\"}"), cancellationToken);
 
         return Result.Success();

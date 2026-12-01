@@ -1,5 +1,7 @@
 using AutoMapper;
 using DentalLocal.Application.Common;
+using DentalLocal.Domain.Entities;
+using DentalLocal.Domain.Enums;
 using DentalLocal.Domain.Repositories;
 using DentalLocal.Shared.Contracts.Visits;
 using FluentValidation;
@@ -26,7 +28,7 @@ public sealed class UpdateVisitCommandValidator : AbstractValidator<UpdateVisitC
     }
 }
 
-public sealed class UpdateVisitCommandHandler(IUnitOfWork unitOfWork, IMapper mapper)
+public sealed class UpdateVisitCommandHandler(IUnitOfWork unitOfWork, IMapper mapper, INotificationService notifications)
     : IRequestHandler<UpdateVisitCommand, Result<VisitDto>>
 {
     public async Task<Result<VisitDto>> Handle(UpdateVisitCommand request, CancellationToken cancellationToken)
@@ -49,6 +51,8 @@ public sealed class UpdateVisitCommandHandler(IUnitOfWork unitOfWork, IMapper ma
                     $"На {request.VisitDate:dd.MM.yyyy} {request.VisitTime:HH:mm} у врача уже есть визит — выберите другое время."));
             }
 
+            var freedDate = visit.VisitDate;
+
             try
             {
                 visit.Reschedule(request.VisitDate, request.VisitTime);
@@ -57,11 +61,33 @@ public sealed class UpdateVisitCommandHandler(IUnitOfWork unitOfWork, IMapper ma
             {
                 return Result.Failure<VisitDto>(Error.Validation("Visit.CannotReschedule", ex.Message));
             }
+
+            await NotifyWaitingListCandidatesAsync(visit, freedDate, cancellationToken);
         }
 
         await unitOfWork.AuditLogs.AddAsync(
             Domain.Entities.AuditLog.Create("VISIT_UPDATED", "Visit", visit.Id, null), cancellationToken);
 
         return Result.Success(mapper.Map<VisitDto>(visit));
+    }
+
+    /// <summary>Автоподбор кандидатов из листа ожидания на дату, освободившуюся после переноса
+    /// визита (см. Agent C, C2.6).</summary>
+    private async Task NotifyWaitingListCandidatesAsync(Visit visit, DateOnly freedDate, CancellationToken cancellationToken)
+    {
+        var procedureId = visit.Items.Select(i => (Guid?)i.ProcedureId).FirstOrDefault();
+
+        var candidates = await unitOfWork.WaitingList.GetCandidatesForDateAsync(freedDate, procedureId, cancellationToken);
+        if (candidates.Count == 0)
+            return;
+
+        await notifications.NotifyAsync(
+            NotificationType.WaitingListCandidate,
+            NotificationSeverity.Info,
+            "Notif_WaitingListCandidate",
+            [candidates.Count.ToString()],
+            "Visit",
+            visit.Id,
+            cancellationToken);
     }
 }

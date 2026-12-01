@@ -27,4 +27,17 @@ public class WaitingListRepository(DentalDbContext context)
             .Where(w => w.PatientId == patientId)
             .OrderByDescending(w => w.CreatedAt)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<WaitingList>> GetCandidatesForDateAsync(
+        DateOnly date, Guid? procedureId, CancellationToken cancellationToken = default)
+    {
+        var query = Set.AsNoTracking()
+            .Include(w => w.Patient)
+            .Where(w => w.Status == "Waiting" && w.DesiredDateFrom <= date && w.DesiredDateTo >= date);
+
+        if (procedureId.HasValue)
+            query = query.Where(w => w.ProcedureId == null || w.ProcedureId == procedureId.Value);
+
+        return await query.OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
+    }
 }

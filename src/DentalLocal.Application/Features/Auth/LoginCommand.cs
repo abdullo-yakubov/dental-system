@@ -53,9 +53,14 @@ public sealed class LoginCommandHandler(
 
         var (token, expiresAt) = await tokenService.IssueAsync(cancellationToken);
 
+        // Дефолтный код клиники ("111111", см. DentalDefaults.AccessCode) не должен оставаться
+        // действующим после установки — если текущий хэш всё ещё совпадает с ним, заставляем сменить
+        // код сразу после входа (см. п. A1.1 аудита безопасности).
+        var mustChangeCode = PasswordHasher.Verify(DentalDefaults.AccessCode, setting!.Value!);
+
         await unitOfWork.AuditLogs.AddAsync(AuditLog.Create("LOGIN_OK", null, null, null), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new LoginResponse(token, expiresAt);
+        return new LoginResponse(token, expiresAt, mustChangeCode);
     }
 }

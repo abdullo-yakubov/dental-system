@@ -49,6 +49,12 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
 builder.Services.AddPersistence(connectionString);
 
+// === AGENT A ===
+// ICurrentUser (см. п. A2.4 аудита безопасности) — читает идентичность сотрудника, которую
+// BearerAuthMiddleware кладёт в HttpContext.Items после разбора токена.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<DentalLocal.Application.Common.ICurrentUser, DentalLocal.Server.Auth.HttpContextCurrentUser>();
+
 // Rate limiting (см. промпт 17 аудита): без него подбор PIN через curl не ограничен ничем, кроме
 // клиентской блокировки, которую curl просто не видит.
 builder.Services.AddRateLimiter(options =>
@@ -66,6 +72,18 @@ builder.Services.AddRateLimiter(options =>
             }));
 
     options.AddPolicy(RateLimiterPolicies.Login, httpContext =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
+    // Recovery-эндпоинты (генерация recovery-кода и восстановление доступа по нему) — та же жёсткая
+    // политика, что и у логина (см. п. A1.3 аудита безопасности).
+    options.AddPolicy(RateLimiterPolicies.Recovery, httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
@@ -167,6 +185,11 @@ app.MapDoctorScheduleEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapJobsEndpoints();
 app.MapFilesEndpoints();
+// === AGENT C ===
+app.MapNotificationsEndpoints();
+app.MapCashShiftsEndpoints();
+// === AGENT A ===
+app.MapUsersEndpoints();
 
 app.MapGet(DentalLocal.Shared.Common.ApiRoutes.System.Health, () => Results.Ok(new { status = "ok" }));
 
